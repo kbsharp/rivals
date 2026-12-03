@@ -229,7 +229,6 @@ _2026-12-03, asked for by Kevin: in eight years he and Julian have never played 
 - [ ] 🧑 Install the new build on both phones: an old build can't read or write the new layout
 - [x] Roach mode: when Kevin trails Julian (or Lara's test account) by 5, his half glows roach-brown and roaches run round the board, one more per rack clawed back; a dash, a buzz and "ROACH MODE" when it wakes, a scatter and "Roach comeback" when he leads. Roach comebacks in highlights and Stats
 - [x] Roach mode's trigger is Kevin's to set (Home ≡ menu, 2–15, default 5, on his profile so both phones agree). Waking flashes the whole board in a roach border, then dims it under a "Roach mode activated" pop-up that closes by itself
-- [ ] 🧑 Deploy `firestore.rules` (allows `roachTrigger` on a player's own profile)
 - [ ] 🧑 Try roach mode on the phone against Lara's account
 
 ---
