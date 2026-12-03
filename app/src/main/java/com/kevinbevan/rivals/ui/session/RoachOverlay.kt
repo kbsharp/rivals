@@ -3,7 +3,6 @@ package com.kevinbevan.rivals.ui.session
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -38,11 +37,13 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
@@ -65,8 +66,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Roach mode on the board: a thin glowing edge round the roach's half, with roaches scuttling
- * along it, one more for every rack clawed back. Waking up ([dashKey] set), a big one dashes
+ * Roach mode on the board: the roach's whole half edged in hazard tape (the activation banner's
+ * stripes, as a thin band at the screen's edge and the centre line), with roaches scuttling
+ * along its inside edge, one more for every rack clawed back. Waking up ([dashKey] set), a big one dashes
  * across the board; taking the lead, they scatter. Drawn only, never touched, so every tap still
  * lands on the half beneath.
  *
@@ -126,31 +128,27 @@ private fun RoachField(
         animationSpec = infiniteRepeatable(tween(LapMillis, easing = LinearEasing)),
         label = "lap",
     )
-    val pulse by loop.animateFloat(
-        initialValue = 0.65f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(1400, easing = LinearEasing), RepeatMode.Reverse),
-        label = "pulse",
-    )
+    val hazard = Rivals.colors.hazard
+    val ink = Rivals.colors.hazardInk
     val color = Rivals.colors.roach
     val shell = lerp(color, Color.Black, 0.3f)
     val dark = lerp(color, Color.Black, 0.65f)
     val measure = remember { PathMeasure() }
 
     Canvas(modifier.testTag("roach-mode")) {
-        // A frame round the roach's score, clear of the centre line and the top and foot lines:
-        // a crisp line with a short glow inside it, and the roaches patrolling it.
-        val m = FrameMargin.toPx()
-        val frame = if (roachOnLeft) Rect(m, m, size.width / 2 - m, size.height - m)
-            else Rect(size.width / 2 + m, m, size.width - m, size.height - m)
-        val corner = FrameCorner.toPx()
-        drawFrameGlow(color, frame, corner, glow * pulse)
+        // The roach's whole half, taped off at its very edge. Still: only the roaches move.
+        val half = if (roachOnLeft) Rect(0f, 0f, size.width / 2, size.height)
+            else Rect(size.width / 2, 0f, size.width, size.height)
+        val band = BorderBand.toPx()
+        drawHazardBorder(half, band, hazard, ink, glow)
 
-        val track = Path().apply { addRoundRect(RoundRect(frame, CornerRadius(corner))) }
+        // The roaches crawl along the tape's inside edge.
+        val inside = half.deflate(band)
+        val track = Path().apply { addRoundRect(RoundRect(inside, CornerRadius(band))) }
         measure.setPath(track, false)
         val lap = measure.length
         val length = 26.dp.toPx()
-        val centre = frame.center
+        val centre = half.center
         val flee = max(size.width, size.height) * 0.7f
         repeat(roaches) { i ->
             // Each one a little faster or slower than the next, so they bunch and spread.
@@ -182,25 +180,44 @@ private fun RoachField(
     }
 }
 
-/** A 2dp rounded line round [frame], with a short glow (about 10dp) either side of it. */
-private fun DrawScope.drawFrameGlow(color: Color, frame: Rect, corner: Float, alpha: Float) {
-    val step = 2.dp.toPx()
-    for (i in GlowSteps downTo 1) {
-        val spread = i * step
-        val a = alpha * 0.16f * (1f - i / (GlowSteps + 1f))
-        drawRoundRect(
-            color.copy(alpha = a),
-            Offset(frame.left - spread / 2, frame.top - spread / 2),
-            Size(frame.width + spread, frame.height + spread),
-            CornerRadius(corner + spread / 2),
-            style = Stroke(spread * 2),
-        )
+/**
+ * Hazard tape [band] wide round the inside of [area]: the banner's yellow, its 45° black stripes
+ * and its black edge (on the inner side here), scaled down to a border.
+ */
+private fun DrawScope.drawHazardBorder(area: Rect, band: Float, hazard: Color, ink: Color, alpha: Float) {
+    val ring = Path().apply {
+        fillType = PathFillType.EvenOdd
+        addRect(area)
+        addRect(area.deflate(band))
     }
-    drawRoundRect(color.copy(alpha = alpha), frame.topLeft, frame.size, CornerRadius(corner), style = Stroke(step))
+    clipPath(ring) {
+        drawRect(hazard.copy(alpha = alpha), area.topLeft, area.size)
+        drawHazardStripes(area, BorderStripe.toPx(), march = 0f, ink.copy(alpha = alpha))
+    }
+    val edge = 1.5.dp.toPx()
+    drawRect(ink.copy(alpha = alpha), area.deflate(band).topLeft, area.deflate(band).size, style = Stroke(edge))
+}
+
+/** 45° stripes [stripe] wide (and as far apart) across [area], shifted by [march] (0..1 of a pair). */
+private fun DrawScope.drawHazardStripes(area: Rect, stripe: Float, march: Float, ink: Color) {
+    val period = stripe * 2
+    val h = area.height
+    var x = area.left - h - period + march * period
+    while (x < area.right) {
+        val p = Path().apply {
+            moveTo(x, area.bottom)
+            lineTo(x + h, area.top)
+            lineTo(x + h + stripe, area.top)
+            lineTo(x + stripe, area.bottom)
+            close()
+        }
+        drawPath(p, ink)
+        x += period
+    }
 }
 
 /**
- * Roach mode waking up: two quick hazard-yellow flashes over the whole board (each with a buzz),
+ * Roach mode waking up: two quick white flashes over the whole board (each with a buzz),
  * then a strip of black-and-yellow hazard tape slaps across the middle, tilted, its stripes
  * marching, with [title] and [detail] on a black plate. While [showing] it stays; then it wipes
  * away the way it came.
@@ -214,7 +231,7 @@ internal fun RoachBanner(showing: Boolean, title: String, detail: String, roachO
         launch {
             repeat(2) {
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                flash.animateTo(0.3f, tween(60))
+                flash.animateTo(0.22f, tween(60))
                 flash.animateTo(0f, tween(160))
             }
         }
@@ -232,9 +249,11 @@ internal fun RoachBanner(showing: Boolean, title: String, detail: String, roachO
     )
     val hazard = Rivals.colors.hazard
     val ink = Rivals.colors.hazardInk
+    // White, not yellow: yellow over the dark board reads as a muddy olive; yellow is the tape's.
+    val light = Rivals.colors.fg
 
     BoxWithConstraints(modifier.testTag("roach-banner")) {
-        Canvas(Modifier.fillMaxSize()) { if (flash.value > 0f) drawRect(hazard.copy(alpha = flash.value)) }
+        Canvas(Modifier.fillMaxSize()) { if (flash.value > 0f) drawRect(light.copy(alpha = flash.value)) }
         if (enter.value > 0f) {
             Box(
                 Modifier
@@ -276,29 +295,13 @@ internal fun RoachBanner(showing: Boolean, title: String, detail: String, roachO
     }
 }
 
-/** Diagonal black stripes on yellow, shifted by [march] (0..1 of a stripe pair), edged in black. */
+/** The banner's tape: 45° black stripes on yellow, marching by [march], edged in black. */
 private fun DrawScope.drawHazardTape(hazard: Color, ink: Color, march: Float) {
     drawRect(hazard)
-    val stripe = 20.dp.toPx()
-    val period = stripe * 2
-    val h = size.height
-    clipRect {
-        var x = -h - period + march * period
-        while (x < size.width + h) {
-            val p = Path().apply {
-                moveTo(x, h)
-                lineTo(x + h, 0f)
-                lineTo(x + h + stripe, 0f)
-                lineTo(x + stripe, h)
-                close()
-            }
-            drawPath(p, ink)
-            x += period
-        }
-    }
+    clipRect { drawHazardStripes(Rect(Offset.Zero, size), BannerStripe.toPx(), march, ink) }
     val edge = 3.dp.toPx()
     drawRect(ink, Offset.Zero, Size(size.width, edge))
-    drawRect(ink, Offset(0f, h - edge), Size(size.width, edge))
+    drawRect(ink, Offset(0f, size.height - edge), Size(size.width, edge))
 }
 
 private fun degrees(direction: Offset): Float =
@@ -362,9 +365,10 @@ private fun DrawScope.drawRoach(
 }
 
 private val BannerHeight = 84.dp
-private val FrameMargin = 8.dp
-private val FrameCorner = 20.dp
-private const val GlowSteps = 5
+/** The tape: 20dp stripes on the 84dp banner; the border is the same tape at about half scale. */
+private val BannerStripe = 20.dp
+private val BorderBand = 8.dp
+private val BorderStripe = 10.dp
 private const val BannerTilt = 4f
 private const val LapMillis = 16_000
 /** Leg beats per lap: about seven a second. */

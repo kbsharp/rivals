@@ -293,16 +293,8 @@ internal fun SessionContent(
                 roach = uiState.roach,
                 roachOnLeft = uiState.roach?.roachId != rival.uid,
                 dashKey = alarmPlaying,
-                // The scoring area only, inset as the halves are.
-                modifier = Modifier
-                    .fillMaxSize()
-                    .windowInsetsPadding(
-                        WindowInsets.safeDrawing.union(WindowInsets.systemGestures)
-                            .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
-                    )
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
-                    .padding(vertical = StatusLineHeight)
-                    .alpha(dim),
+                // The whole half, edge to edge.
+                modifier = Modifier.fillMaxSize().alpha(dim),
             )
             TopBar(
                 uiState = uiState,
@@ -705,7 +697,7 @@ private fun NoticePill(notice: Notice, modifier: Modifier = Modifier) {
         style = Rivals.type.label.copy(letterSpacing = 0.08.em),
         color = when {
             notice.warning -> Rivals.colors.live
-            notice.roach -> Rivals.colors.roach
+            notice.roach -> Rivals.colors.hazardInk
             else -> Rivals.colors.fg
         },
         maxLines = 1,
@@ -714,7 +706,7 @@ private fun NoticePill(notice: Notice, modifier: Modifier = Modifier) {
             .background(
                 when {
                     notice.warning -> Rivals.colors.liveTint
-                    notice.roach -> Rivals.colors.roachTint
+                    notice.roach -> Rivals.colors.hazard
                     else -> Rivals.colors.raised
                 },
                 Shapes.pill,
@@ -835,7 +827,12 @@ private fun SessionClock(startedAt: Instant?) {
         formatElapsed(Duration.between(startedAt, now).seconds),
         style = Rivals.type.number.copy(fontSize = 16.sp),
         color = Rivals.colors.fg,
-        modifier = Modifier.testTag("session-clock"),
+        // On the board's colour, which only shows when something runs behind the clock: roach
+        // mode's tape down the centre line.
+        modifier = Modifier
+            .background(Rivals.colors.base, Shapes.pill)
+            .padding(horizontal = Space.s8, vertical = Space.s4)
+            .testTag("session-clock"),
     )
 }
 

@@ -313,7 +313,7 @@ internal fun RoachTriggerDialog(current: Int, onSave: (Int) -> Unit, onDismiss: 
                 Text(
                     "$racks",
                     style = Rivals.type.display,
-                    color = Rivals.colors.roach,
+                    color = Rivals.colors.fg,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.width(72.dp).testTag("roach-trigger"),
                 )
