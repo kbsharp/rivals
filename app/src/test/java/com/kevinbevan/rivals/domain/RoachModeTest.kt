@@ -32,11 +32,10 @@ class RoachModeTest {
     }
 
     @Test
-    fun everyRackClawedBackAddsARoachUntilKevinLeads() {
+    fun everyRackClawedBackAddsARoachUntilKevinTiesIt() {
         assertEquals(State(true, 3, 6), RoachMode.stateOf(k, j(6) + k(2)))
-        // Level isn't leading.
-        assertEquals(State(true, 7, 6), RoachMode.stateOf(k, j(6) + k(6)))
-        assertEquals(State(false, 0, 6), RoachMode.stateOf(k, j(6) + k(7)))
+        assertEquals(State(true, 6, 6), RoachMode.stateOf(k, j(6) + k(5)))
+        assertEquals(State(false, 0, 6), RoachMode.stateOf(k, j(6) + k(6)))
     }
 
     @Test

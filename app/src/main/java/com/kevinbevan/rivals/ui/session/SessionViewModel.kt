@@ -80,7 +80,7 @@ data class DoubleFrame(
  */
 data class Notice(val key: Long, val text: String, val warning: Boolean = false, val roach: Boolean = false)
 
-/** Roach mode is on: [roachId] trailed by [trigger] or more and hasn't led since. */
+/** Roach mode is on: [roachId] trailed by [trigger] or more and hasn't tied it since. */
 data class RoachBoard(val roachId: String, val roaches: Int, val trigger: Int = RoachMode.TRIGGER)
 
 data class SessionUiState(
@@ -116,6 +116,8 @@ data class SessionUiState(
      * pop-up play once per key. Never set by an undo or by opening the board mid-comeback.
      */
     val roachAlarm: Long? = null,
+    /** Set when a rack ties it up and ends roach mode: the roaches' stampede plays once per key. */
+    val roachScatter: Long? = null,
 )
 
 /** The session, told at the table once it's over, on both phones. */
@@ -303,6 +305,7 @@ class SessionViewModel(
                 .maxByOrNull { it.key },
             roach = roach,
             roachAlarm = board.roach?.takeIf { it.awake }?.key,
+            roachScatter = board.roach?.takeIf { !it.awake }?.key,
         )
     }
         .catch { emit(SessionUiState(loading = false, notice = Notice(0, messageFor(it), warning = true))) }
@@ -426,11 +429,11 @@ class SessionViewModel(
     /** Roach mode woke up ([awake]) or ended with [roachId] taking the lead. */
     private data class RoachNews(val key: Long, val roachId: String, val awake: Boolean)
 
-    /** "ROACH COMEBACK · KEVIN LEADS 8 – 7". Waking up has the pop-up instead. */
+    /** "ROACH COMEBACK · KEVIN TIES IT 7 – 7". Waking up has the hazard tape instead. */
     private fun roachNotice(news: RoachNews, me: PlayerSide, rival: PlayerSide): Notice {
         val roach = if (news.roachId == me.uid) me else rival
         val other = if (roach == me) rival else me
-        return Notice(news.key, "Roach comeback · ${roach.name} leads ${roach.frames} – ${other.frames}", roach = true)
+        return Notice(news.key, "Roach comeback · ${roach.name} ties it ${roach.frames} – ${other.frames}", roach = true)
     }
 
     /** "KEVIN UNDID RACK 6 · 4 – 2 → 3 – 2", scores from this phone's side. */

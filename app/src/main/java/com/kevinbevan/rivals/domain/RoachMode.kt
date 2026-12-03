@@ -2,7 +2,7 @@ package com.kevinbevan.rivals.domain
 
 /**
  * Roach mode: Kevin is at his most dangerous when he's fallen well behind, so once he trails by
- * [TRIGGER] racks the scoreboard says so, and stays that way until he takes the lead.
+ * [TRIGGER] racks the scoreboard says so, and stays that way until he ties it.
  *
  * It's a running joke between two players, so it's guarded by account rather than offered to
  * everyone: only [ROACH] gets it, and only against the accounts in [RIVALS].
@@ -34,7 +34,7 @@ object RoachMode {
     /**
      * Where the roach stands after racks won by [winners], in order.
      *
-     * @property active Trailed by [TRIGGER] or more, and hasn't led since.
+     * @property active Trailed by [TRIGGER] or more, and hasn't drawn level since.
      * @property roaches While active: one, and one more for every rack clawed back from the
      *   worst of it, up to [MAX_ROACHES].
      * @property worstDeficit The furthest behind the roach has been, in racks (0 if never behind).
@@ -55,7 +55,7 @@ object RoachMode {
             }
             if (active) {
                 worstWhileActive = minOf(worstWhileActive, diff)
-                if (diff > 0) active = false
+                if (diff >= 0) active = false
             }
         }
         val roaches = if (active) (1 + diff - worstWhileActive).coerceAtMost(MAX_ROACHES) else 0

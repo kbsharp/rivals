@@ -60,6 +60,7 @@ import com.kevinbevan.rivals.ui.theme.Motion
 import com.kevinbevan.rivals.ui.theme.Rivals
 import kotlin.math.PI
 import kotlin.math.atan2
+import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.sin
 import kotlinx.coroutines.delay
@@ -76,13 +77,23 @@ import kotlinx.coroutines.launch
  * purpose: it's the one loud thing in the app.
  */
 @Composable
-internal fun RoachOverlay(roach: RoachBoard?, roachOnLeft: Boolean, dashKey: Long?, modifier: Modifier = Modifier) {
+internal fun RoachOverlay(
+    roach: RoachBoard?,
+    roachOnLeft: Boolean,
+    dashKey: Long?,
+    scatterKey: Long?,
+    modifier: Modifier = Modifier,
+) {
     val active = roach != null
-    var wasActive by remember { mutableStateOf(active) }
+    val haptics = LocalHapticFeedback.current
     var count by remember { mutableIntStateOf(roach?.roaches ?: 0) }
     if (roach != null) count = roach.roaches
     val dash = remember { Animatable(1f) }
     val scatter = remember { Animatable(1f) }
+    // Ending without a stampede (an undo back under the trigger) just fades.
+    val fade = remember { Animatable(if (active) 1f else 0f) }
+    // Seen at first composition: reopening the board doesn't replay an old stampede.
+    var seenScatter by remember { mutableStateOf(scatterKey) }
 
     LaunchedEffect(dashKey) {
         if (dashKey == null) return@LaunchedEffect
@@ -91,20 +102,27 @@ internal fun RoachOverlay(roach: RoachBoard?, roachOnLeft: Boolean, dashKey: Lon
         dash.animateTo(1f, tween(DashMillis, easing = LinearEasing))
     }
     LaunchedEffect(active) {
-        if (active == wasActive) return@LaunchedEffect
-        wasActive = active
-        if (!active) {
-            scatter.snapTo(0f)
-            scatter.animateTo(1f, tween(ScatterMillis, easing = FastOutLinearInEasing))
+        if (active) fade.snapTo(1f) else fade.animateTo(0f, tween(Motion.SLOW))
+    }
+    LaunchedEffect(scatterKey) {
+        if (scatterKey == null || scatterKey == seenScatter) return@LaunchedEffect
+        seenScatter = scatterKey
+        launch {
+            repeat(3) {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                delay(90)
+            }
         }
+        scatter.snapTo(0f)
+        scatter.animateTo(1f, tween(ScatterMillis, easing = LinearEasing))
     }
 
     val dashing = dash.value < 1f
-    val scattering = !active && scatter.value < 1f
-    if (!active && !scattering && !dashing) return
+    val scattering = scatter.value < 1f
+    if (!active && !scattering && !dashing && fade.value == 0f) return
     RoachField(
         roaches = count,
-        glow = if (active) 1f else 1f - scatter.value,
+        glow = fade.value,
         scatter = if (scattering) scatter.value else 0f,
         dash = dash.value.takeIf { dashing },
         roachOnLeft = roachOnLeft,
@@ -139,7 +157,24 @@ private fun RoachField(
         // The whole board, taped off at its very edge. Still: only the roaches move.
         val board = Rect(Offset.Zero, size)
         val band = BorderBand.toPx()
-        drawHazardBorder(board, band, hazard, ink, glow)
+        if (scatter > 0f) {
+            // The stampede: a flash, and the tape torn off, each side flung out past its edge.
+            if (scatter < 0.12f) drawRect(Color.White.copy(alpha = 0.25f * (1f - scatter / 0.12f)))
+            val tear = FastOutLinearInEasing.transform((scatter / 0.4f).coerceAtMost(1f))
+            val off = tear * 56.dp.toPx()
+            listOf(
+                Rect(0f, 0f, size.width, band) to Offset(0f, -off),
+                Rect(0f, size.height - band, size.width, size.height) to Offset(0f, off),
+                Rect(0f, 0f, band, size.height) to Offset(-off, 0f),
+                Rect(size.width - band, 0f, size.width, size.height) to Offset(off, 0f),
+            ).forEach { (side, by) ->
+                translate(by.x, by.y) {
+                    clipRect(side.left, side.top, side.right, side.bottom) { drawHazardBorder(board, band, hazard, ink, 1f - tear) }
+                }
+            }
+        } else {
+            drawHazardBorder(board, band, hazard, ink, glow)
+        }
 
         // The roaches crawl along the tape's inside edge.
         val inside = board.deflate(band)
@@ -157,13 +192,37 @@ private fun RoachField(
             val tangent = measure.getTangent(phase * lap)
             val wiggle = sin((t * LegBeats + i * 0.37f) * 2 * PI).toFloat()
             if (scatter > 0f) {
+                // Bolting for the edges, faster and faster.
                 val away = (at - centre).let { it / max(it.getDistance(), 1f) }
-                drawRoach(at + away * (flee * scatter), degrees(away), length, wiggle, shell, dark, alpha = 1f - scatter)
+                val run = FastOutLinearInEasing.transform((scatter / 0.7f).coerceAtMost(1f))
+                val legs = sin((scatter * 70 + i) * 2 * PI).toFloat()
+                drawRoach(at + away * (flee * run), degrees(away), length * (1f + 0.4f * run), legs, shell, dark)
             } else {
                 // A small sideways wobble, like they can't quite run straight.
                 val normal = Offset(-tangent.y, tangent.x)
                 val wobble = sin((t * 40 + i) * 2 * PI).toFloat() * 2.dp.toPx()
-                drawRoach(at + normal * wobble, degrees(tangent), length, wiggle, shell, dark)
+                drawRoach(at + normal * wobble, degrees(tangent), length, wiggle, shell, dark, alpha = glow)
+            }
+        }
+
+        // ...and a swarm pours out of the middle of the board, every way at once, growing as it
+        // comes at you, each one a beat behind the last.
+        if (scatter > 0f) {
+            val r0 = minOf(size.width, size.height) * 0.18f
+            repeat(SwarmRoaches) { i ->
+                // Ragged, not a ring: each leaves when it likes, at its own speed, from its own spot.
+                val start = noise(i, 1) * 0.45f
+                val pace = 0.8f + noise(i, 4) * 1.1f
+                val p = ((scatter - start) / (1f - start) * pace).coerceIn(0f, 1f)
+                if (p <= 0f) return@repeat
+                val angle = noise(i, 2) * 2 * PI.toFloat()
+                val dir = Offset(cos(angle), sin(angle))
+                val from = Offset(noise(i, 6) - 0.5f, noise(i, 7) - 0.5f) * (r0 * 2f)
+                val reach = r0 * 0.2f * noise(i, 3) + p * p * flee * 1.4f
+                val sway = Offset(-dir.y, dir.x) * (sin((p * 5 + noise(i, 5)) * 2 * PI).toFloat() * 8.dp.toPx())
+                val legs = sin((scatter * 80 + i) * 2 * PI).toFloat()
+                val alpha = if (p < 0.9f) 1f else (1f - p) / 0.1f
+                drawRoach(centre + from + dir * reach + sway, degrees(dir), length * (0.7f + 0.9f * p), legs, shell, dark, alpha)
             }
         }
 
@@ -249,7 +308,7 @@ internal fun RoachBanner(showing: Boolean, title: String, detail: String, roachO
     val hazard = Rivals.colors.hazard
     val ink = Rivals.colors.hazardInk
     // White, not yellow: yellow over the dark board reads as a muddy olive; yellow is the tape's.
-    val light = Rivals.colors.fg
+    val light = Color.White
 
     BoxWithConstraints(modifier.testTag("roach-banner")) {
         Canvas(Modifier.fillMaxSize()) { if (flash.value > 0f) drawRect(light.copy(alpha = flash.value)) }
@@ -301,6 +360,12 @@ private fun DrawScope.drawHazardTape(hazard: Color, ink: Color, march: Float) {
     val edge = 3.dp.toPx()
     drawRect(ink, Offset.Zero, Size(size.width, edge))
     drawRect(ink, Offset(0f, size.height - edge), Size(size.width, edge))
+}
+
+/** A steady pseudo-random 0..1 for roach [i]'s [k]th trait, so every stampede runs the same. */
+private fun noise(i: Int, k: Int): Float {
+    val x = sin(i * 12.9898f + k * 78.233f) * 43758.547f
+    return x - kotlin.math.floor(x)
 }
 
 private fun degrees(direction: Offset): Float =
@@ -376,7 +441,8 @@ private const val LegBeats = 110
 /** The dash starts as the tape lands. */
 private const val DashDelayMillis = 300L
 private const val DashMillis = 1_300
-private const val ScatterMillis = 900
+private const val ScatterMillis = 1_500
+private const val SwarmRoaches = 26
 private const val EnterMillis = 260
 private const val ExitMillis = 220
 private const val MarchMillis = 900

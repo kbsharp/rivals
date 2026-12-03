@@ -201,7 +201,8 @@ between-matches panel. The ≡ sheet holds only the game and End session.
 
 ## Roach mode (2026-12-03)
 
-Kevin plays best from well behind, and Julian knows it. When Kevin trails by N racks (his setting
+Kevin plays best from well behind, and Julian knows it. Roach mode runs from when Kevin trails
+by N racks until he ties it. When Kevin trails by N racks (his setting
 from Home's menu, 2–15, default 5, kept on his profile so both phones agree) in a session against
 Julian (or Lara's test account), roach mode wakes on both phones:
 
@@ -217,8 +218,11 @@ right), used at two scales:
   tape (10dp stripes, a black inner edge, still), never down the centre line. Roaches (38dp,
   `roach` brown, the only use of that colour) crawl along the tape's inside edge, one more for
   every rack he claws back (up to 8). One border only.
-- **Taking the lead:** the roaches scatter and the foot line says "Roach comeback · Kevin leads
-  8 – 7" as a label of the tape: `hazard-ink` on `hazard`.
+- **Tying it up (roach mode ends):** a stampede, about 1.5 s, both phones buzzing: a white flash,
+  the tape torn off and flung past each edge, the edge roaches bolting outward, and a swarm of 26
+  pouring out of the middle every way at once, ragged, growing as they come. The foot line says
+  "Roach comeback · Kevin ties it 7 – 7" as a label of the tape: `hazard-ink` on `hazard`. An
+  undo back under the trigger only fades it.
 
 A session he wins from N down is a "Roach comeback" in its highlights, and Stats counts them. It
 is the one place the board moves for anything but the score, and the only colours outside the

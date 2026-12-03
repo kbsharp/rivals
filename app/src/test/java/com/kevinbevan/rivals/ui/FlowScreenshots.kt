@@ -248,6 +248,22 @@ class FlowScreenshots(private val theme: String) {
             save("roach-seq-${"%04d".format(t)}", compose.onNodeWithTag(FRAME).captureToImage().asAndroidBitmap())
         }
     }
+    /** The tying rack: the stampede, frame by frame. */
+    @Test fun sessionRoachScatterSequence() {
+        if (!dark) return
+        compose.mainClock.autoAdvance = false
+        var state by mutableStateOf(board(a = 6, b = 7, roach = RoachBoard("a", roaches = 5)))
+        setContent(landscape = true) { Board(state) }
+        compose.mainClock.advanceTimeBy(500)
+        state = board(a = 7, b = 7, receipt = FrameReceipt(14, "a", "Kevin", false, emptySet()))
+            .copy(roachScatter = 2, notice = Notice(2, "Roach comeback · Kevin ties it 7 – 7", roach = true))
+        var at = 0L
+        listOf(40L, 150, 300, 500, 750, 1000, 1250, 1600).forEach { t ->
+            compose.mainClock.advanceTimeBy(t - at)
+            at = t
+            save("roach-scatter-${"%04d".format(t)}", compose.onNodeWithTag(FRAME).captureToImage().asAndroidBitmap())
+        }
+    }
     @Test fun sessionRoachModeRival() = shoot("session-roach-mode-rival", landscape = true) {
         // Julian's phone: the roaches are coming for him.
         Board(board(a = 10, b = 7, names = "Julian" to "Kevin", receipt = null, roach = RoachBoard("b", roaches = 3)))

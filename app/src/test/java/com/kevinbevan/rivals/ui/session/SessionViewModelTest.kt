@@ -60,7 +60,7 @@ class SessionViewModelTest {
     }
 
     @Test
-    fun roachModeWakesAtFiveDownAndEndsWhenKevinLeads() = runTest {
+    fun roachModeWakesAtFiveDownAndEndsWhenKevinTiesIt() = runTest {
         val k = RoachMode.ROACH
         val j = RoachMode.RIVALS.first()
         val store = LocalSessionStore(null, now = { clock }, scope = this)
@@ -83,19 +83,21 @@ class SessionViewModelTest {
         assertNull(vm.uiState.value.notice)
         rack(k)
         assertEquals(alarm, vm.uiState.value.roachAlarm)
-        repeat(4) { rack(k) }
+        repeat(3) { rack(k) }
 
-        assertEquals(RoachBoard(k, roaches = 6), vm.uiState.value.roach)
+        assertEquals(RoachBoard(k, roaches = 5), vm.uiState.value.roach)
+        assertNull(vm.uiState.value.roachScatter)
         rack(k)
         assertNull(vm.uiState.value.roach)
         assertNull(vm.uiState.value.roachAlarm)
-        assertEquals("Roach comeback · Kevin leads 6 – 5", vm.uiState.value.notice!!.text)
+        assertNotNull(vm.uiState.value.roachScatter)
+        assertEquals("Roach comeback · Kevin ties it 5 – 5", vm.uiState.value.notice!!.text)
 
-        // An undo back to level brings it back, quietly.
+        // An undo back to one down brings it back, quietly.
         vm.dismissNotice(vm.uiState.value.notice!!)
         vm.undo()
         advanceUntilIdle()
-        assertEquals(RoachBoard(k, roaches = 6), vm.uiState.value.roach)
+        assertEquals(RoachBoard(k, roaches = 5), vm.uiState.value.roach)
         assertFalse(vm.uiState.value.notice?.roach ?: false)
         assertNull(vm.uiState.value.roachAlarm)
     }

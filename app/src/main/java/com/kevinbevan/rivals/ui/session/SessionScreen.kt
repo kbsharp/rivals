@@ -293,6 +293,7 @@ internal fun SessionContent(
                 roach = uiState.roach,
                 roachOnLeft = uiState.roach?.roachId != rival.uid,
                 dashKey = alarmPlaying,
+                scatterKey = uiState.roachScatter,
                 // The whole half, edge to edge.
                 modifier = Modifier.fillMaxSize().alpha(dim),
             )
