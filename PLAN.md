@@ -225,7 +225,8 @@ _2026-12-03, asked for by Kevin: in eight years he and Julian have never played 
 - [x] Matches removed from the model, Firestore layout (`sessions/{id}/frames/{id}`), rules, indexes, guest store and every screen. A session has a rack score, an optional game (changeable mid-session) and no race; ending it gives it to whoever's ahead
 - [x] Stats count sessions won/lost/tied, racks from session tallies, streaks by session
 - [x] Old guest games on the phone merge their matches into one score on read
-- [ ] 🧑 Deploy `firestore.rules` and `firestore.indexes.json`, and (asking first) wipe the old test sessions with their `matches` subcollections from the live Firestore. Install the new build on both phones at the same time: an old build can't read or write the new layout
+- [x] Deployed the rules and indexes. Kevin and Julian's 8 sessions (Sep–Nov, 141 racks) were moved to the new layout, with a gap in 29 Oct's rack numbers closed; the Lara and test-account sessions were deleted. Backup: `~/Work/rivals-firestore-backup-2026-12-03.json` (not in the repo). Their old `matches` docs remain, unread
+- [ ] 🧑 Install the new build on both phones: an old build can't read or write the new layout
 - [ ] Roach mode: a visual cue on the scoreboard when Kevin is 5+ racks behind (ideas agreed in chat; design to drill into next)
 
 ---
