@@ -9,9 +9,8 @@ import com.kevinbevan.rivals.domain.GuestClaim
 import com.kevinbevan.rivals.domain.Schema
 import com.kevinbevan.rivals.domain.ScoreRules
 import com.kevinbevan.rivals.domain.SessionFrame
-import com.kevinbevan.rivals.domain.SessionMatch
 import com.kevinbevan.rivals.model.Invite
-import com.kevinbevan.rivals.model.MatchSettings
+import com.kevinbevan.rivals.model.GameType
 import com.kevinbevan.rivals.model.Player
 import com.kevinbevan.rivals.model.Rivalry
 import com.kevinbevan.rivals.model.RivalryStatus
@@ -71,18 +70,11 @@ class RivalryRepository(
             Synced(snap.documents.map { it.toSession() }, snap.metadata.hasPendingWrites())
         }
 
-    /** Every match [me] has played, for stats. A collection-group query over `matches`. */
-    fun observeAllMatches(me: String): Flow<List<SessionMatch>> =
-        db.collectionGroup(Schema.MATCHES).whereArrayContains(Schema.PLAYER_IDS, me).snapshots().map { snap ->
-            snap.documents.map { SessionMatch(sessionId = it.reference.parent.parent!!.id, match = it.toMatch()) }
-        }
-
     /** Every frame [me] has played, for stats. A collection-group query over `frames`. */
     fun observeAllFrames(me: String): Flow<List<SessionFrame>> =
         db.collectionGroup(Schema.FRAMES).whereArrayContains(Schema.PLAYER_IDS, me).snapshots().map { snap ->
             snap.documents.map {
-                val matchRef = it.reference.parent.parent!!
-                SessionFrame(sessionId = matchRef.parent.parent!!.id, matchId = matchRef.id, frame = it.toFrame())
+                SessionFrame(sessionId = it.reference.parent.parent!!.id, frame = it.toFrame())
             }
         }
 
@@ -191,14 +183,14 @@ class RivalryRepository(
      * to be startable in the pool hall with no signal. Two phones starting a session offline
      * at the same moment could both succeed; readers then pick the oldest.
      */
-    suspend fun startSession(rivalry: Rivalry, me: String, settings: MatchSettings, venue: String?): String {
+    suspend fun startSession(rivalry: Rivalry, me: String, gameType: GameType?, venue: String?): String {
         check(rivalry.status == RivalryStatus.ACTIVE) { "Your rival hasn't accepted yet" }
         val mine = sessions.whereArrayContains(Schema.PLAYER_IDS, me).get().await().documents.map { it.toSession() }
         SessionRepository.oldestActive(mine.filter { it.rivalryId == rivalry.id })?.let { return it.id }
         val outcome = rules.startSession(
             playerIds = listOf(me, rivalry.rivalOf(me)),
             createdBy = me,
-            settings = settings,
+            gameType = gameType,
             venue = venue,
             rivalryId = rivalry.id,
         )
@@ -212,8 +204,8 @@ class RivalryRepository(
      */
     fun claimGuestGame(docs: Docs, sessionId: String, uidFor: Map<String, String>, rivalry: Rivalry) {
         check(rivalry.status == RivalryStatus.ACTIVE) { "Your rival hasn't accepted yet" }
-        require(uidFor.values.toSet() == rivalry.playerIds.toSet()) { "Match the players to this rivalry" }
-        // The session goes in the first batch, so the rules can check each later match and frame against it.
+        require(uidFor.values.toSet() == rivalry.playerIds.toSet()) { "Pair the players with this rivalry" }
+        // The session goes in the first batch, so the rules can check each later frame against it.
         GuestClaim.plan(docs, sessionId, uidFor, rivalry.id).chunked(SessionRepository.MAX_BATCH).forEach(store::commit)
     }
 

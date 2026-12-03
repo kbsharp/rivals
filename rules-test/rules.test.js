@@ -11,7 +11,7 @@ import { after, before, beforeEach, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing';
 import {
-    collection, collectionGroup, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, updateDoc,
+    collection, collectionGroup, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, increment, setDoc, updateDoc,
     setLogLevel, where, writeBatch,
 } from 'firebase/firestore';
 
@@ -76,7 +76,7 @@ function acceptInvite(db, me, code, from) {
 }
 
 const session = (me, rival, rivalryId = pairId(me, rival)) => ({
-    playerIds: [me, rival], status: 'active', rivalryId, createdBy: me, matchWins: { [me]: 0, [rival]: 0 },
+    playerIds: [me, rival], status: 'active', rivalryId, createdBy: me, frameWins: { [me]: 0, [rival]: 0 },
 });
 
 beforeEach(async () => {
@@ -125,15 +125,14 @@ describe('rivalries', () => {
         const rivalryId = await becomeRivals();
         const a = as(A);
         await setDoc(doc(a, 'sessions', 's'), session(A.uid, B.uid));
-        await setDoc(doc(a, 'sessions/s/matches/m'), { playerIds: [A.uid, B.uid], number: 1 });
-        await setDoc(doc(a, 'sessions/s/matches/m/frames/f'), { playerIds: [A.uid, B.uid], winnerId: A.uid });
-        await assertSucceeds(getDoc(doc(as(B), 'sessions/s/matches/m/frames/f')));
+        await setDoc(doc(a, 'sessions/s/frames/f'), { playerIds: [A.uid, B.uid], winnerId: A.uid });
+        await assertSucceeds(getDoc(doc(as(B), 'sessions/s/frames/f')));
 
         const db = as(STRANGER);
         await assertFails(getDoc(doc(db, 'rivalries', rivalryId)));
         await assertFails(deleteDoc(doc(db, 'rivalries', rivalryId)));
         await assertFails(getDoc(doc(db, 'sessions', 's')));
-        await assertFails(getDocs(collection(db, 'sessions/s/matches')));
+        await assertFails(getDocs(collection(db, 'sessions/s/frames')));
         await assertFails(getDocs(collection(db, 'sessions')));
         await assertFails(getDocs(collectionGroup(db, 'frames')));
         const mine = await assertSucceeds(getDocs(query(collectionGroup(db, 'frames'), where('playerIds', 'array-contains', STRANGER.uid))));
@@ -163,31 +162,33 @@ describe('rivalries', () => {
 });
 
 describe('scoring', () => {
-    const match = (me, rival) => ({ playerIds: [me, rival], number: 1, status: 'active', frameWins: { [me]: 0, [rival]: 0 } });
     const frame = (me, rival, winnerId, recordedBy) => ({ playerIds: [me, rival], number: 1, winnerId, recordedBy });
 
-    /** RivalryRepository.startSession: the session and its first match in one batch. */
+    /** RivalryRepository.startSession. */
     async function start() {
         await becomeRivals();
-        const a = as(A);
-        await writeBatch(a)
-            .set(doc(a, 'sessions', 's'), session(A.uid, B.uid))
-            .set(doc(a, 'sessions/s/matches/m'), match(A.uid, B.uid))
-            .commit();
+        await setDoc(doc(as(A), 'sessions', 's'), session(A.uid, B.uid));
     }
+
+    /** ScoreRules.recordFrame: the rack and the session's tally in one batch. */
+    const record = (db, id, winnerId, recordedBy) => writeBatch(db)
+        .set(doc(db, `sessions/s/frames/${id}`), frame(A.uid, B.uid, winnerId, recordedBy))
+        .update(doc(db, 'sessions', 's'), { [`frameWins.${winnerId}`]: increment(1) })
+        .commit();
 
     test('only the scorer records racks, until the other player takes over', async () => {
         await start();
-        await assertSucceeds(setDoc(doc(as(A), 'sessions/s/matches/m/frames/f1'), frame(A.uid, B.uid, A.uid, A.uid)));
-        await assertFails(setDoc(doc(as(B), 'sessions/s/matches/m/frames/f2'), frame(A.uid, B.uid, B.uid, B.uid)));
-        await assertFails(updateDoc(doc(as(B), 'sessions/s/matches/m'), { raceTo: 7 }));
-        await assertFails(updateDoc(doc(as(B), 'sessions', 's'), { matchWins: { [A.uid]: 0, [B.uid]: 1 } }));
+        await assertSucceeds(record(as(A), 'f1', A.uid, A.uid));
+        await assertFails(record(as(B), 'f2', B.uid, B.uid));
+        await assertFails(setDoc(doc(as(B), 'sessions/s/frames/f2'), frame(A.uid, B.uid, B.uid, B.uid)));
+        await assertFails(updateDoc(doc(as(B), 'sessions', 's'), { gameType: '10-ball' }));
 
         await assertSucceeds(updateDoc(doc(as(B), 'sessions', 's'), { scorerId: B.uid }));
-        await assertSucceeds(setDoc(doc(as(B), 'sessions/s/matches/m/frames/f2'), frame(A.uid, B.uid, B.uid, B.uid)));
+        await assertSucceeds(record(as(B), 'f2', B.uid, B.uid));
+        await assertSucceeds(updateDoc(doc(as(B), 'sessions', 's'), { gameType: '10-ball' }));
         // A's phone, still writing as if it scored, is refused.
-        await assertFails(setDoc(doc(as(A), 'sessions/s/matches/m/frames/f3'), frame(A.uid, B.uid, A.uid, A.uid)));
-        await assertFails(updateDoc(doc(as(A), 'sessions/s/matches/m'), { raceTo: 7 }));
+        await assertFails(record(as(A), 'f3', A.uid, A.uid));
+        await assertFails(updateDoc(doc(as(A), 'sessions', 's'), { gameType: '9-ball' }));
         // A can take it back, but nobody can hand scoring to someone else, or to a stranger.
         await assertFails(updateDoc(doc(as(B), 'sessions', 's'), { scorerId: A.uid }));
         await assertFails(updateDoc(doc(as(STRANGER), 'sessions', 's'), { scorerId: STRANGER.uid }));
@@ -197,10 +198,9 @@ describe('scoring', () => {
     test('either player can end the session, which takes over scoring', async () => {
         await start();
         const b = as(B);
-        const end = (scorer) => writeBatch(b)
-            .update(doc(b, 'sessions/s/matches/m'), { status: 'ended' })
-            .update(doc(b, 'sessions', 's'), { status: 'ended', endedAt: serverTimestamp(), ...scorer })
-            .commit();
+        const end = (scorer) => updateDoc(doc(b, 'sessions', 's'), {
+            status: 'ended', endedAt: serverTimestamp(), winnerId: A.uid, ...scorer,
+        });
         await assertFails(end({}));
         await assertSucceeds(end({ scorerId: B.uid }));
     });
@@ -215,8 +215,7 @@ describe('scoring', () => {
         const a = as(A);
         await assertSucceeds(writeBatch(a)
             .set(doc(a, 'sessions', 's'), { ...session(B.uid, A.uid, pairId(A.uid, B.uid)), status: 'ended' })
-            .set(doc(a, 'sessions/s/matches/m'), match(B.uid, A.uid))
-            .set(doc(a, 'sessions/s/matches/m/frames/f'), frame(B.uid, A.uid, A.uid, B.uid))
+            .set(doc(a, 'sessions/s/frames/f'), frame(B.uid, A.uid, A.uid, B.uid))
             .commit());
     });
 });

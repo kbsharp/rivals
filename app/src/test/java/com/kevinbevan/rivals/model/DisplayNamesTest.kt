@@ -1,8 +1,6 @@
 package com.kevinbevan.rivals.model
 
-import com.kevinbevan.rivals.domain.ScoreRules
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Test
 
 class DisplayNamesTest {
@@ -31,12 +29,5 @@ class DisplayNamesTest {
         assertEquals(mapOf("a" to "Julian", "b" to "Kevin"), displayNames(listOf(p("a", "julian", "j@x.com"), p("b", "Kevin B", "k@x.com"))))
         assertEquals("Mary-jane McDonald", capitalised(" mary-jane mcDonald "))
         assertEquals("", capitalised(""))
-    }
-
-    @Test
-    fun breaksAlternate() {
-        assertEquals("b", ScoreRules.alternateBreaker("a", listOf("a", "b")))
-        assertEquals("a", ScoreRules.alternateBreaker("b", listOf("a", "b")))
-        assertNull(ScoreRules.alternateBreaker(null, listOf("a", "b")))
     }
 }

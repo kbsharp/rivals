@@ -16,7 +16,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
-import com.kevinbevan.rivals.data.MatchDefaults
+import com.kevinbevan.rivals.data.GameDefaults
 import com.kevinbevan.rivals.model.Invite
 import com.kevinbevan.rivals.ui.invite.InviteContent
 import com.kevinbevan.rivals.ui.invite.InviteUiState
@@ -39,9 +39,6 @@ import com.kevinbevan.rivals.domain.Streak
 import com.kevinbevan.rivals.model.Frame
 import com.kevinbevan.rivals.model.FrameEvent
 import com.kevinbevan.rivals.model.GameType
-import com.kevinbevan.rivals.model.Match
-import com.kevinbevan.rivals.model.MatchSettings
-import com.kevinbevan.rivals.model.MatchWithFrames
 import com.kevinbevan.rivals.model.Session
 import com.kevinbevan.rivals.model.Status
 import com.kevinbevan.rivals.ui.history.DetailPlayer
@@ -62,7 +59,6 @@ import com.kevinbevan.rivals.ui.rivalry.RivalryTab
 import com.kevinbevan.rivals.ui.rivalry.RivalryUiState
 import com.kevinbevan.rivals.ui.rivalry.SessionItem
 import com.kevinbevan.rivals.ui.session.FrameReceipt
-import com.kevinbevan.rivals.ui.session.MatchResult
 import com.kevinbevan.rivals.ui.session.PlayerSide
 import com.kevinbevan.rivals.ui.session.SessionActions
 import com.kevinbevan.rivals.ui.session.SessionContent
@@ -130,11 +126,11 @@ class Screenshots {
         save(name, dark, compose.onNode(isDialog()).captureToImage().asAndroidBitmap())
     }
 
-    /** The theme, with match settings of its own so a render never picks up another test's. */
+    /** The theme, with a remembered game of its own so a render never picks up another test's. */
     @Composable
     private fun Themed(dark: Boolean, content: @Composable () -> Unit) {
-        val defaults = remember { MatchDefaults() }
-        CompositionLocalProvider(LocalMatchDefaults provides defaults) {
+        val defaults = remember { GameDefaults() }
+        CompositionLocalProvider(LocalGameDefaults provides defaults) {
             RivalsTheme(darkTheme = dark) { content() }
         }
     }
@@ -185,14 +181,15 @@ class Screenshots {
     @Test fun addRivalDark() = shoot("add-rival", dark = true) { AddRival() }
     @Test fun sessionLight() = shoot("session", dark = false, landscape = true) { SessionScreen() }
     @Test fun sessionDark() = shoot("session", dark = true, landscape = true) { SessionScreen() }
-    @Test fun sessionBetweenMatchesDark() = shoot("session-next", dark = true, landscape = true) { SessionScreen(running = false) }
     @Test fun sessionWatchingDark() = shoot("session-watching", dark = true, landscape = true) { SessionScreen(watching = true) }
     @Test fun sessionWatchingSheetDark() = shoot(
         "session-watching-sheet", dark = true, landscape = true,
         then = { compose.onNodeWithContentDescription("Game menu").performClick() },
     ) { SessionScreen(watching = true) }
-    @Test fun sessionWatchingNextDark() = shoot("session-watching-next", dark = true, landscape = true) { SessionScreen(running = false, watching = true) }
-    @Test fun sessionMatchWonDark() = shoot("session-won", dark = true, landscape = true) { MatchWonScreen() }
+    @Test fun sessionSheetDark() = shoot(
+        "session-sheet", dark = true, landscape = true,
+        then = { compose.onNodeWithContentDescription("Game menu").performClick() },
+    ) { SessionScreen() }
     @Test fun signInDark() = shoot("sign-in", dark = true) { SignInContent(SignInUiState(), {}, {}, {}) }
     @Test fun inviteDark() = shoot("invite", dark = true) {
         InviteContent(InviteUiState(loading = false, invite = Invite("ABCD2345", "a", "Kevin")), {}, {}, {}, {})
@@ -247,10 +244,10 @@ class Screenshots {
     )
 
     private val sampleStats = Stats(
-        "a", "b", Record(12, 9), Record(61, 55), NightsRecord(4, 2, 1),
+        "a", "b", NightsRecord(12, 9, 1), Record(61, 55),
         mapOf(
-            GameType.NINE_BALL to GameTypeStats(Record(9, 5), Record(44, 35)),
-            GameType.TEN_BALL to GameTypeStats(Record(3, 4), Record(17, 20)),
+            GameType.NINE_BALL to GameTypeStats(NightsRecord(9, 5), Record(44, 35)),
+            GameType.TEN_BALL to GameTypeStats(NightsRecord(3, 4, 1), Record(17, 20)),
         ),
         Streak("b", 2),
         mapOf("a" to 5, "b" to 3),
@@ -262,36 +259,18 @@ class Screenshots {
         {}, {}, {}, {}, {}, {},
     )
 
-    @Composable private fun SessionScreen(running: Boolean = true, watching: Boolean = false) = SessionContent(
+    @Composable private fun SessionScreen(watching: Boolean = false) = SessionContent(
         SessionUiState(
             loading = false,
-            me = PlayerSide("a", "Kevin", frames = 4, matches = 2),
-            rival = PlayerSide("b", "Julian", frames = 2, matches = 1),
-            match = Match(
-                "m", 4, MatchSettings(GameType.NINE_BALL, 5), Status.ACTIVE, mapOf("a" to 4, "b" to 2),
-                startedAt = Instant.now().minusSeconds(754),
-            ).takeIf { running },
+            me = PlayerSide("a", "Kevin", frames = 4),
+            rival = PlayerSide("b", "Julian", frames = 2),
+            gameType = GameType.NINE_BALL,
+            startedAt = Instant.now().minusSeconds(754),
             lastFrame = FrameReceipt(6, "a", "Kevin", theirPhone = watching, events = emptySet()),
             canUndo = true,
             pendingSync = !watching,
             scoring = !watching,
             scorerName = "Julian".takeIf { watching },
-        ),
-        SessionActions(),
-    )
-
-    @Composable private fun MatchWonScreen() = SessionContent(
-        SessionUiState(
-            loading = false,
-            me = PlayerSide("a", "Kevin", frames = 0, matches = 3),
-            rival = PlayerSide("b", "Julian", frames = 0, matches = 1),
-            match = Match(
-                "m5", 5, MatchSettings(GameType.NINE_BALL, 5), Status.ACTIVE, emptyMap(),
-                startedAt = Instant.now(),
-            ),
-            justWon = MatchResult("m4", 4, "9-ball", "a", "Kevin", 5, 2, "Match 5 starts now. Session 3 – 1."),
-            lastFrame = FrameReceipt(7, "a", "Kevin", theirPhone = false, events = emptySet()),
-            canUndo = true,
         ),
         SessionActions(),
     )
@@ -303,18 +282,18 @@ class Screenshots {
         fun frames(vararg w: Pair<String, Set<FrameEvent>>) =
             w.mapIndexed { i, (x, e) -> Frame("f$i", i + 1, x, recordedBy = "a", events = e) }
         fun p(w: String, vararg e: FrameEvent) = w to e.toSet()
-        fun match(n: Int, a: Int, b: Int, winner: String?) =
-            Match("m$n", n, MatchSettings(GameType.NINE_BALL, 3), Status.ENDED, mapOf("a" to a, "b" to b), winner)
         SessionDetailContent(
             SessionDetailUiState(
                 loading = false,
-                session = Session("s", listOf("a", "b"), Status.ENDED, start, start.plusSeconds(10_800), "The Crown", "a", mapOf("a" to 2, "b" to 1)),
-                me = DetailPlayer("a", "Kevin", 2),
-                rival = DetailPlayer("b", "Julian", 1),
-                matches = listOf(
-                    MatchWithFrames(match(1, 3, 1, "a"), frames(p("a", br), p("a", br), p("b"), p("a"))),
-                    MatchWithFrames(match(2, 2, 3, "b"), frames(p("a"), p("a"), p("b", fouls), p("b"), p("b", gb))),
-                    MatchWithFrames(match(3, 3, 0, "a"), frames(p("a"), p("a", gb), p("a"))),
+                session = Session(
+                    "s", listOf("a", "b"), Status.ENDED, start, start.plusSeconds(10_800), "The Crown", "a",
+                    frameWins = mapOf("a" to 8, "b" to 4), gameType = GameType.NINE_BALL, winnerId = "a",
+                ),
+                me = DetailPlayer("a", "Kevin", 8),
+                rival = DetailPlayer("b", "Julian", 4),
+                frames = frames(
+                    p("a", br), p("a", br), p("b"), p("a"), p("a"), p("a"),
+                    p("b", fouls), p("b"), p("b", gb), p("a"), p("a", gb), p("a"),
                 ),
             ),
             onBack = {}, onDelete = {},

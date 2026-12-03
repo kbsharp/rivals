@@ -17,7 +17,6 @@ import com.kevinbevan.rivals.domain.Stats
 import com.kevinbevan.rivals.domain.Streak
 import com.kevinbevan.rivals.model.FrameEvent
 import com.kevinbevan.rivals.model.GameType
-import com.kevinbevan.rivals.model.MatchSettings
 import com.kevinbevan.rivals.ui.rivalry.ActiveSessionSummary
 import com.kevinbevan.rivals.ui.rivalry.RivalryContent
 import com.kevinbevan.rivals.ui.rivalry.RivalryUiState
@@ -40,10 +39,9 @@ class RivalryUiTest {
     private val stats = Stats(
         myId = "a",
         rivalId = "b",
-        matches = Record(12, 9),
+        sessions = NightsRecord(12, 9, 1),
         frames = Record(61, 55),
-        nights = NightsRecord(4, 2, 1),
-        byGameType = mapOf(GameType.NINE_BALL to GameTypeStats(Record(9, 5), Record(44, 35))),
+        byGameType = mapOf(GameType.NINE_BALL to GameTypeStats(NightsRecord(9, 5), Record(44, 35))),
         currentStreak = Streak("b", 2),
         longestStreaks = mapOf("a" to 5, "b" to 3),
         specials = mapOf(
@@ -54,7 +52,7 @@ class RivalryUiTest {
 
     private fun show(
         state: RivalryUiState,
-        onStart: (MatchSettings, String?) -> Unit = { _, _ -> },
+        onStart: (GameType?, String?) -> Unit = { _, _ -> },
         onResume: (String) -> Unit = {},
         onOpenSessionDetail: (String) -> Unit = {},
     ) = compose.setContent {
@@ -69,17 +67,16 @@ class RivalryUiTest {
     }
 
     @Test
-    fun startingPassesTheChosenSettingsAndVenue() {
-        var started: Pair<MatchSettings, String?>? = null
+    fun startingPassesTheChosenGameAndVenue() {
+        var started: Pair<GameType?, String?>? = null
         show(ready.copy(recentVenues = listOf("The Crown")), onStart = { s, v -> started = s to v })
 
         compose.onNodeWithText("Start session").performClick()
         compose.onNodeWithText("9-BALL").performClick()
-        compose.onNodeWithText("+").performClick()
         compose.onNodeWithText("THE CROWN").performClick()
         compose.onNodeWithText("Start").performClick()
 
-        assertEquals(MatchSettings(GameType.NINE_BALL, raceTo = 6) to "The Crown", started)
+        assertEquals(GameType.NINE_BALL to "The Crown", started)
     }
 
     @Test
@@ -131,8 +128,8 @@ class RivalryUiTest {
     fun theStatsTabMirrorsBothSides() {
         show(ready.copy(stats = stats))
         compose.onNodeWithText("STATS").performClick()
-        // MATCHES and FRAMES appear again under each game type, so take the first of each.
-        compose.onAllNodesWithText("MATCHES").onFirst().assertIsDisplayed()
+        // SESSIONS and RACKS appear again under each game type, so take the first of each.
+        compose.onAllNodesWithText("SESSIONS").onFirst().assertIsDisplayed()
         compose.onAllNodesWithText("RACKS").onFirst().assertIsDisplayed()
         // CI's emulator screen is shorter than a phone's, so the lower rows need scrolling to.
         compose.onNodeWithText("LONGEST RUN").performScrollTo().assertIsDisplayed()

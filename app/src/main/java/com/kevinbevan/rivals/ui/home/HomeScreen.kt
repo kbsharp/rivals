@@ -51,7 +51,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kevinbevan.rivals.R
-import com.kevinbevan.rivals.model.MatchSettings
+import com.kevinbevan.rivals.model.GameType
 import com.kevinbevan.rivals.ui.components.Avatar
 import com.kevinbevan.rivals.ui.components.ChoiceRow
 import com.kevinbevan.rivals.ui.components.EmptyFormBar
@@ -69,8 +69,8 @@ import com.kevinbevan.rivals.ui.components.TextAction
 import com.kevinbevan.rivals.ui.components.TopBar
 import com.kevinbevan.rivals.ui.history.formatDay
 import com.kevinbevan.rivals.ui.navigation.SessionRoute
-import com.kevinbevan.rivals.ui.rememberMatchDefaults
-import com.kevinbevan.rivals.ui.session.MatchSettingsPicker
+import com.kevinbevan.rivals.ui.rememberGameDefaults
+import com.kevinbevan.rivals.ui.session.GamePicker
 import com.kevinbevan.rivals.ui.session.RivalsDialog
 import com.kevinbevan.rivals.ui.theme.Montserrat
 import com.kevinbevan.rivals.ui.theme.Rivals
@@ -124,7 +124,7 @@ fun HomeScreen(
 data class HomeActions(
     val onSignIn: () -> Unit = {},
     val onSignOut: () -> Unit = {},
-    val onStartQuickGame: (Pair<String, String>, MatchSettings) -> Unit = { _, _ -> },
+    val onStartQuickGame: (Pair<String, String>, GameType?) -> Unit = { _, _ -> },
     val onResumeQuickGame: (String) -> Unit = {},
     val onOpenGuestGame: (String) -> Unit = {},
     /** (game id, rivalry id, the guest id that was you) */
@@ -575,23 +575,23 @@ private fun GuestGameRow(game: GuestGame, canSave: Boolean, onOpen: () -> Unit, 
     )
 }
 
-/** Names for the two sides, then the first match's settings. */
+/** Names for the two sides, then the game. */
 @Composable
 private fun QuickGameDialog(
     myName: String,
-    onStart: (Pair<String, String>, MatchSettings) -> Unit,
+    onStart: (Pair<String, String>, GameType?) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val defaults = rememberMatchDefaults()
+    val defaults = rememberGameDefaults()
     var left by rememberSaveable { mutableStateOf(myName) }
     var right by rememberSaveable { mutableStateOf("") }
-    var settings by remember { mutableStateOf(defaults.last) }
+    var gameType by remember { mutableStateOf(defaults.last) }
     RivalsDialog(
         title = "Quick game",
         confirmLabel = "Start",
         onConfirm = {
-            defaults.last = settings
-            onStart(left to right, settings)
+            defaults.last = gameType
+            onStart(left to right, gameType)
         },
         onDismiss = onDismiss,
     ) {
@@ -601,7 +601,7 @@ private fun QuickGameDialog(
         ) {
             NameField(left, { left = it }, "Player 1", Rivals.colors.you)
             NameField(right, { right = it }, "Player 2", Rivals.colors.rival)
-            MatchSettingsPicker(settings, { settings = it })
+            GamePicker(gameType, { gameType = it })
         }
     }
 }

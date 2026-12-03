@@ -10,7 +10,7 @@ import com.kevinbevan.rivals.data.PlayerRepository
 import com.kevinbevan.rivals.data.RivalryRepository
 import com.kevinbevan.rivals.data.SessionRepository
 import com.kevinbevan.rivals.domain.ScoreRules
-import com.kevinbevan.rivals.model.MatchSettings
+import com.kevinbevan.rivals.model.GameType
 import com.kevinbevan.rivals.model.Rivalry
 import com.kevinbevan.rivals.model.RivalryStatus
 import com.kevinbevan.rivals.model.Session
@@ -45,12 +45,10 @@ data class RivalCard(
     val rivalWins: Int,
     /** The session running right now, if there is one. */
     val activeSessionId: String? = null,
-    /** That session's match score, yours first. */
+    /** That session's rack score, yours first. */
     val tonight: Pair<Int, Int>? = null,
     /**
-     * The last ten nights, oldest first: `true` you won it, `false` they did, `null` drawn.
-     * Nights rather than matches, because Home reads sessions and matches would be a
-     * collection-group query per rivalry.
+     * The last ten sessions, oldest first: `true` you won it, `false` they did, `null` tied.
      */
     val nights: List<Boolean?> = emptyList(),
     /** When you last played them: the running night's start, or the latest finished one's. */
@@ -142,7 +140,7 @@ class HomeViewModel(
                                 rivalWins = totals.winsOf(rivalId),
                                 activeSessionId = active?.id,
                                 tonight = active?.let {
-                                    it.matchWins.winsOf(me) to it.matchWins.winsOf(rivalId)
+                                    it.frameWins.winsOf(me) to it.frameWins.winsOf(rivalId)
                                 },
                                 nights = nights(mine, me, rivalId),
                                 lastPlayed = mine.mapNotNull { it.startedAt }.maxOrNull(),
@@ -188,8 +186,8 @@ class HomeViewModel(
     }
 
     /** Starts a quick game kept on the phone, or resumes the one already running. */
-    fun startQuickGame(names: Pair<String, String>, settings: MatchSettings) {
-        val id = guestRepository.startGame(names, settings)
+    fun startQuickGame(names: Pair<String, String>, gameType: GameType?) {
+        val id = guestRepository.startGame(names, gameType)
         local.update { it.copy(openSession = SessionRoute(id, guest = true)) }
     }
 
@@ -249,13 +247,15 @@ class HomeViewModel(
                 .sortedWith(compareBy<Session, Instant?>(nullsFirst()) { it.startedAt }.thenBy { it.id })
                 .takeLast(FORM_NIGHTS)
                 .map { s ->
-                    val mine = s.matchWins.winsOf(me)
-                    val theirs = s.matchWins.winsOf(rival)
-                    if (mine == theirs) null else mine > theirs
+                    when (s.winnerId) {
+                        me -> true
+                        rival -> false
+                        else -> null
+                    }
                 }
 
         private fun guestGame(s: Session): GuestGame {
-            fun side(id: String) = GuestSide(id, s.names[id]?.let(::capitalised) ?: "Player", s.matchWins.winsOf(id))
+            fun side(id: String) = GuestSide(id, s.names[id]?.let(::capitalised) ?: "Player", s.frameWins.winsOf(id))
             return GuestGame(
                 id = s.id,
                 active = s.status == Status.ACTIVE,

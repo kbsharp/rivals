@@ -13,8 +13,6 @@ import com.kevinbevan.rivals.domain.WritePlan
 import com.kevinbevan.rivals.model.Frame
 import com.kevinbevan.rivals.model.FrameEvent
 import com.kevinbevan.rivals.model.GameType
-import com.kevinbevan.rivals.model.Match
-import com.kevinbevan.rivals.model.MatchSettings
 import com.kevinbevan.rivals.model.Player
 import com.kevinbevan.rivals.model.Rivalry
 import com.kevinbevan.rivals.model.RivalryStatus
@@ -35,7 +33,9 @@ fun sessionFrom(id: String, d: Map<String, Any?>) = Session(
     venue = d[Schema.VENUE] as? String,
     createdBy = d[Schema.CREATED_BY] as? String ?: "",
     scorerId = d[Schema.SCORER_ID] as? String ?: d[Schema.CREATED_BY] as? String ?: "",
-    matchWins = tally(d[Schema.MATCH_WINS]),
+    frameWins = tally(d[Schema.FRAME_WINS]),
+    gameType = GameType.fromWire(d[Schema.GAME_TYPE] as? String),
+    winnerId = d[Schema.WINNER_ID] as? String,
     rivalryId = d[Schema.RIVALRY_ID] as? String,
     names = (d[Schema.NAMES] as? Map<*, *>).orEmpty().entries
         .mapNotNull { (k, v) -> (k as? String)?.let { key -> (v as? String)?.let { key to it } } }
@@ -54,20 +54,6 @@ fun playerFrom(uid: String, d: Map<String, Any?>) = Player(
     displayName = d[Schema.DISPLAY_NAME] as? String ?: "",
     email = d[Schema.EMAIL] as? String ?: "",
     photoUrl = d[Schema.PHOTO_URL] as? String,
-)
-
-fun matchFrom(id: String, d: Map<String, Any?>) = Match(
-    id = id,
-    number = int(d[Schema.NUMBER]) ?: 0,
-    settings = MatchSettings(
-        gameType = GameType.fromWire(d[Schema.GAME_TYPE] as? String),
-        raceTo = int(d[Schema.RACE_TO])?.takeIf { it >= 1 },
-    ),
-    status = Status.fromWire(d[Schema.STATUS] as? String),
-    frameWins = tally(d[Schema.FRAME_WINS]),
-    winnerId = d[Schema.WINNER_ID] as? String,
-    startedAt = instant(d[Schema.STARTED_AT]),
-    endedAt = instant(d[Schema.ENDED_AT]),
 )
 
 fun frameFrom(id: String, d: Map<String, Any?>) = Frame(
@@ -98,9 +84,7 @@ private fun tally(raw: Any?): Map<String, Int> =
 
 fun FirebaseFirestore.ref(path: DocPath): DocumentReference = when (path) {
     is DocPath.SessionDoc -> collection(Schema.SESSIONS).document(path.sessionId)
-    is DocPath.MatchDoc -> ref(DocPath.SessionDoc(path.sessionId))
-        .collection(Schema.MATCHES).document(path.matchId)
-    is DocPath.FrameDoc -> ref(DocPath.MatchDoc(path.sessionId, path.matchId))
+    is DocPath.FrameDoc -> ref(DocPath.SessionDoc(path.sessionId))
         .collection(Schema.FRAMES).document(path.frameId)
 }
 

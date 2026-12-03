@@ -12,7 +12,7 @@ import com.kevinbevan.rivals.data.PlayerRepository
 import com.kevinbevan.rivals.data.RivalryRepository
 import com.kevinbevan.rivals.data.SessionRepository
 import com.kevinbevan.rivals.domain.ScoreRules
-import com.kevinbevan.rivals.model.MatchSettings
+import com.kevinbevan.rivals.model.GameType
 import com.kevinbevan.rivals.model.Player
 import com.kevinbevan.rivals.model.Rivalry
 import com.kevinbevan.rivals.model.RivalryStatus
@@ -114,8 +114,8 @@ class TestClient(val email: String, private val emailVerified: Boolean = true) :
     }
 
     /** Starts a session in [rivalry], as the rivalry screen does. */
-    suspend fun start(rivalry: Rivalry, settings: MatchSettings, venue: String? = null): String =
-        rivalries.startSession(rivalry, uid, settings, venue)
+    suspend fun start(rivalry: Rivalry, gameType: GameType? = GameType.NINE_BALL, venue: String? = null): String =
+        rivalries.startSession(rivalry, uid, gameType, venue)
 
     // The app itself is left alive: once any FirebaseApp is deleted, Firebase Auth fails for
     // apps created after it ("FirebaseApp was deleted"). Each client gets a fresh name anyway.

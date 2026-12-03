@@ -1,24 +1,22 @@
 package com.kevinbevan.rivals.domain
 
+import com.kevinbevan.rivals.model.Frame
 import com.kevinbevan.rivals.model.FrameEvent
-import com.kevinbevan.rivals.model.MatchWithFrames
+import com.kevinbevan.rivals.model.SessionWithFrames
 import com.kevinbevan.rivals.model.Status
 import com.kevinbevan.rivals.model.winsOf
 
-/** Something worth remembering about a match, credited to [playerId]. */
+/** Something worth remembering about a session, credited to [playerId]. */
 sealed interface Highlight {
     val playerId: String
 
-    /** Won the match without the other player taking a frame. */
+    /** Won the session without the other player taking a rack. */
     data class Shutout(override val playerId: String, val frames: Int) : Highlight
 
-    /** Won the match from [trailedBy] (their score first) at its worst. */
+    /** Won the session from [trailedBy] (their score first) at its worst. */
     data class Comeback(override val playerId: String, val trailedBy: Pair<Int, Int>) : Highlight
 
-    /** Won a race that went to the last frame, both on the hill. */
-    data class HillHill(override val playerId: String) : Highlight
-
-    /** The match's longest run of frames in a row, when it's at least [MIN_RUN]. */
+    /** The session's longest run of frames in a row, when it's at least [MIN_RUN]. */
     data class Run(override val playerId: String, val frames: Int) : Highlight
 
     /** A frame tagged with [event]. */
@@ -36,22 +34,22 @@ sealed interface Highlight {
 }
 
 /**
- * The match's story, then its frame-by-frame moments. Only a finished match with a winner can
- * be a shutout, comeback or hill-hill; runs and tags show while it's still being played.
- * A run that is the whole match is left to the shutout, and consecutive break and runs by one
- * player are told as a pack rather than one by one.
+ * The session's story, then its rack-by-rack moments. Only a finished session with a winner can
+ * be a shutout or comeback; runs and tags show while it's still being played. A run that is the
+ * whole session is left to the shutout, and consecutive break and runs by one player are told
+ * as a pack rather than one by one.
  */
-fun highlightsOf(item: MatchWithFrames): List<Highlight> {
-    val match = item.match
+fun highlightsOf(item: SessionWithFrames): List<Highlight> {
+    val session = item.session
     val frames = item.frames.sortedBy { it.number }
     val out = mutableListOf<Highlight>()
 
-    val winner = match.winnerId.takeIf { match.status == Status.ENDED }
+    val winner = session.winnerId.takeIf { session.status == Status.ENDED }
     val loser = winner?.let { w -> frames.map { it.winnerId }.firstOrNull { it != w } }
     var shutout = false
     if (winner != null) {
-        val won = match.frameWins.winsOf(winner)
-        val lost = loser?.let { match.frameWins.winsOf(it) } ?: 0
+        val won = session.frameWins.winsOf(winner)
+        val lost = loser?.let { session.frameWins.winsOf(it) } ?: 0
         if (lost == 0 && won > 1) {
             shutout = true
             out += Highlight.Shutout(winner, won)
@@ -64,8 +62,6 @@ fun highlightsOf(item: MatchWithFrames): List<Highlight> {
                 if (theirs - mine > worst.second - worst.first) worst = mine to theirs
             }
             if (worst.second - worst.first >= Highlight.MIN_COMEBACK) out += Highlight.Comeback(winner, worst)
-            val race = match.settings.raceTo
-            if (race != null && race > 1 && won == race && lost == race - 1) out += Highlight.HillHill(winner)
         }
     }
 
@@ -109,9 +105,8 @@ fun highlightsOf(item: MatchWithFrames): List<Highlight> {
     return out
 }
 
-/** How many of each tagged event each player had across [matches], leaving out events nobody had. */
-fun eventTotals(matches: List<MatchWithFrames>, myId: String): Map<FrameEvent, Count> {
-    val frames = matches.flatMap { it.frames }
+/** How many of each tagged event each player had across [frames], leaving out events nobody had. */
+fun eventTotals(frames: List<Frame>, myId: String): Map<FrameEvent, Count> {
     return FrameEvent.entries.associateWith { event ->
         val tagged = frames.filter { event in it.events }
         Count(mine = tagged.count { it.winnerId == myId }, theirs = tagged.count { it.winnerId != myId })

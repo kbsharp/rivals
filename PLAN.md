@@ -220,6 +220,14 @@ actions live, the way through a night, and the in-game menu. Its own five phases
 
 **Exit:** that plan's phase 5 is met.
 
+## Phase 14: One score per session
+_2026-12-03, asked for by Kevin: in eight years he and Julian have never played two matches in a night._
+- [x] Matches removed from the model, Firestore layout (`sessions/{id}/frames/{id}`), rules, indexes, guest store and every screen. A session has a rack score, an optional game (changeable mid-session) and no race; ending it gives it to whoever's ahead
+- [x] Stats count sessions won/lost/tied, racks from session tallies, streaks by session
+- [x] Old guest games on the phone merge their matches into one score on read
+- [ ] 🧑 Deploy `firestore.rules` and `firestore.indexes.json`, and (asking first) wipe the old test sessions with their `matches` subcollections from the live Firestore. Install the new build on both phones at the same time: an old build can't read or write the new layout
+- [ ] Roach mode: a visual cue on the scoreboard when Kevin is 5+ racks behind (ideas agreed in chat; design to drill into next)
+
 ---
 
 ## Open questions

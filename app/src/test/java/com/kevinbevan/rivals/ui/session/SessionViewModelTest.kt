@@ -2,12 +2,10 @@ package com.kevinbevan.rivals.ui.session
 
 import com.kevinbevan.rivals.data.GuestRepository
 import com.kevinbevan.rivals.data.LocalSessionStore
-import com.kevinbevan.rivals.data.SeenResults
 import com.kevinbevan.rivals.data.SessionRepository
 import com.kevinbevan.rivals.domain.ScoreRules
 import com.kevinbevan.rivals.model.FrameEvent
 import com.kevinbevan.rivals.model.GameType
-import com.kevinbevan.rivals.model.MatchSettings
 import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -46,14 +44,13 @@ class SessionViewModelTest {
         val state get() = vm.uiState.value
     }
 
-    /** A night between Kevin (this phone, [a]) and Julian (the other phone, [b]). */
-    private fun TestScope.board(guest: Boolean = false, raceTo: Int = 5, me: String = a): Board {
+    /** A session between Kevin (this phone, [a]) and Julian (the other phone, [b]). */
+    private fun TestScope.board(guest: Boolean = false, me: String = a): Board {
         val store = LocalSessionStore(null, now = { clock }, scope = this)
         val sessions = SessionRepository(store, rules)
-        val seen = SeenResults()
-        val id = GuestRepository(store, rules).startGame("Kevin" to "Julian", MatchSettings(GameType.NINE_BALL, raceTo = raceTo))
+        val id = GuestRepository(store, rules).startGame("Kevin" to "Julian", GameType.NINE_BALL)
         fun open(): SessionViewModel {
-            val vm = SessionViewModel(id, guest = guest, currentUid = { me }, sessionRepository = sessions, seenResults = seen)
+            val vm = SessionViewModel(id, guest = guest, currentUid = { me }, sessionRepository = sessions)
             backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect {} }
             advanceUntilIdle()
             return vm
@@ -120,31 +117,6 @@ class SessionViewModelTest {
     }
 
     @Test
-    fun startingAThirdMatchIsntTakenForAnUndo() = runTest {
-        val board = board(raceTo = 2)
-        // Two matches won; the third starts on its own, and the first drops out of the latest two.
-        repeat(4) { board.vm.recordFrame(a) }
-        advanceUntilIdle()
-        assertEquals(3, board.state.match!!.number)
-        assertNull(board.state.notice)
-    }
-
-    @Test
-    fun anUndoIntoThePreviousMatchIsNamed() = runTest {
-        val board = board(raceTo = 2)
-        repeat(3) { board.vm.recordFrame(a) }
-        board.vm.recordFrame(b)
-        board.vm.recordFrame(b)
-        advanceUntilIdle()
-        assertEquals(3, board.state.match!!.number)
-
-        // The empty third match goes, and the second loses its winning frame.
-        board.other.undoLastFrame(board.id)
-        advanceUntilIdle()
-        assertEquals("Julian undid rack 3 · 1 – 2 → 1 – 1", board.state.notice?.text)
-    }
-
-    @Test
     fun aGuestGameDoesntSayWhoUndid() = runTest {
         val board = board(guest = true)
         board.vm.recordFrame(b)
@@ -156,82 +128,42 @@ class SessionViewModelTest {
     }
 
     @Test
-    fun theRaceCanBeChangedMidMatchFromTheSheet() = runTest {
+    fun theGameCanBeChangedMidSessionFromTheSheet() = runTest {
         val board = board()
-        repeat(3) { board.vm.recordFrame(a) }
+        board.vm.recordFrame(a)
+        board.vm.setGameType(GameType.TEN_BALL)
         advanceUntilIdle()
-        board.vm.changeSettings(MatchSettings(GameType.TEN_BALL, raceTo = 7))
+        assertEquals(GameType.TEN_BALL, board.state.gameType)
+        board.vm.setGameType(null)
         advanceUntilIdle()
-        assertEquals(MatchSettings(GameType.TEN_BALL, raceTo = 7), board.state.match!!.settings)
-        // Below the leader is refused, and said so on the status line.
-        board.vm.changeSettings(MatchSettings(GameType.TEN_BALL, raceTo = 3))
-        advanceUntilIdle()
-        assertEquals(7, board.state.match!!.settings.raceTo)
-        assertTrue(board.state.notice!!.warning)
+        assertNull(board.state.gameType)
+        assertEquals(1, board.state.me!!.frames)
     }
 
     @Test
-    fun aMatchWonPanelSeenBeforeLeavingIsntShownOnTheWayBack() = runTest {
-        val board = board(raceTo = 2)
-        board.vm.recordFrame(a)
-        board.vm.recordFrame(a)
-        advanceUntilIdle()
-        val won = board.state.justWon!!
-        board.vm.resultShown(won.matchId)
-        // Back to Home and in again: a new ViewModel, the same phone.
-        val again = board.reopen()
-        assertNull(again.uiState.value.justWon)
-
-        // Undone from the other phone and won again, it's news once more.
-        board.other.undoLastFrame(board.id)
-        advanceUntilIdle()
-        again.recordFrame(a)
-        advanceUntilIdle()
-        assertEquals(won.matchId, again.uiState.value.justWon?.matchId)
-    }
-
-    @Test
-    fun aMatchEndedByHandGoesStraightToTheNextOneWithoutTheWonPanel() = runTest {
+    fun theSessionEndsWithTheFinalPanelOnBothPhones() = runTest {
         val board = board()
-        board.vm.changeSettings(MatchSettings(GameType.TEN_BALL, raceTo = null))
-        repeat(3) { board.vm.recordFrame(b) }
-        board.vm.recordFrame(a)
-        advanceUntilIdle()
-        board.vm.endMatch()
-        advanceUntilIdle()
-        // Between matches: Julian took it by leading, and the next match is set up from here.
-        assertNull(board.state.match)
-        assertEquals(b, board.state.playedMatches.single().winnerId)
-
-        board.vm.startMatch(MatchSettings(GameType.TEN_BALL, raceTo = null))
-        advanceUntilIdle()
-        assertEquals(2, board.state.match!!.number)
-        assertNull(board.state.justWon)
-    }
-
-    @Test
-    fun theNightEndsWithFullTimeOnBothPhones() = runTest {
-        val board = board(raceTo = 2)
         board.vm.recordFrame(a)
         board.other.toggleLastFrameEvent(board.id, FrameEvent.BREAK_AND_RUN)
         board.vm.recordFrame(a)
         board.vm.recordFrame(b)
         advanceUntilIdle()
 
-        // Ended on the other phone: this one shows full time rather than leaving.
+        // Ended on the other phone: this one shows the final panel rather than leaving.
         clock = clock.plusSeconds(3_720)
         board.other.endSession(board.id)
         advanceUntilIdle()
         val fullTime = board.state.fullTime!!
         assertFalse(board.state.ended)
-        assertEquals("Kevin wins the session 1\u00A0–\u00A00", fullTime.headline)
+        assertEquals("Kevin wins the session 2\u00A0–\u00A01", fullTime.headline)
         assertEquals(a, fullTime.winnerId)
-        assertEquals("Two matches, 3 racks. A break & run and a shutout.", fullTime.summary)
+        assertEquals("3 racks. A break & run.", fullTime.summary)
+        assertEquals(2, board.state.me!!.frames)
         assertNull("a quick game has no all-time score", fullTime.allTime)
     }
 
     @Test
-    fun endingANightWithNothingPlayedGoesHome() = runTest {
+    fun endingASessionWithNothingPlayedGoesHome() = runTest {
         val board = board()
         board.vm.endSession()
         advanceUntilIdle()
@@ -241,7 +173,7 @@ class SessionViewModelTest {
 
     @Test
     fun theOtherPhoneWatchesUntilItTakesOver() = runTest {
-        // Kevin ([a]) started the night; this is Julian's phone.
+        // Kevin ([a]) started the session; this is Julian's phone.
         val board = board(me = b)
         assertFalse(board.state.scoring)
         assertEquals("Kevin", board.state.scorerName)
@@ -273,7 +205,7 @@ class SessionViewModelTest {
     }
 
     @Test
-    fun theWatchingPhoneCanStillEndTheNight() = runTest {
+    fun theWatchingPhoneCanStillEndTheSession() = runTest {
         val board = board(me = b)
         board.other.recordFrame(board.id, a, recordedBy = a)
         advanceUntilIdle()
@@ -283,7 +215,7 @@ class SessionViewModelTest {
     }
 
     @Test
-    fun theLengthOfTheNightReadsAsHoursAndMinutes() {
+    fun theLengthOfTheSessionReadsAsHoursAndMinutes() {
         assertEquals("42 min", formatLength(java.time.Duration.ofMinutes(42)))
         assertEquals("3 h 02 m", formatLength(java.time.Duration.ofMinutes(182)))
     }

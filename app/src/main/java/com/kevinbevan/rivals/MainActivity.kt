@@ -8,7 +8,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
-import com.kevinbevan.rivals.ui.LocalMatchDefaults
+import com.kevinbevan.rivals.ui.LocalGameDefaults
 import com.kevinbevan.rivals.ui.navigation.RivalsNavHost
 import com.kevinbevan.rivals.ui.theme.RivalsTheme
 
@@ -24,8 +24,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            val defaults = (application as RivalsApp).container.matchDefaults
-            CompositionLocalProvider(LocalMatchDefaults provides defaults) {
+            val defaults = (application as RivalsApp).container.gameDefaults
+            CompositionLocalProvider(LocalGameDefaults provides defaults) {
                 RivalsTheme {
                     RivalsNavHost()
                 }

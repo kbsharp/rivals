@@ -13,7 +13,7 @@ import com.kevinbevan.rivals.data.SessionRepository
 import com.kevinbevan.rivals.domain.ScoreRules
 import com.kevinbevan.rivals.domain.Stats
 import com.kevinbevan.rivals.domain.StatsCalculator
-import com.kevinbevan.rivals.model.MatchSettings
+import com.kevinbevan.rivals.model.GameType
 import com.kevinbevan.rivals.model.Rivalry
 import com.kevinbevan.rivals.model.RivalryStatus
 import com.kevinbevan.rivals.model.capitalised
@@ -38,7 +38,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** Tonight's session, as far as the rivalry screen needs to know. */
+/** The running session, as far as the rivalry screen needs to know: its rack score. */
 data class ActiveSessionSummary(val id: String, val myWins: Int, val rivalWins: Int)
 
 /** One past session, from the signed-in player's side. */
@@ -67,7 +67,7 @@ data class RivalryUiState(
     val recentVenues: List<String> = emptyList(),
     /** Finished sessions, newest first. */
     val sessions: List<SessionItem> = emptyList(),
-    /** `null` until the matches and frames have arrived. */
+    /** `null` until the sessions and frames have arrived. */
     val stats: Stats? = null,
     val pendingSync: Boolean = false,
     val starting: Boolean = false,
@@ -98,19 +98,15 @@ class RivalryViewModel(
 
     val uiState: StateFlow<RivalryUiState> = authRepository.authState.filterNotNull().flatMapLatest { user ->
         val me = user.uid
-        // Matches and frames are collection-group queries; they only feed the Stats tab, so they
-        // travel together and are combined in one go rather than widening the main combine.
-        val statsInput = combine(
-            rivalryRepository.observeAllMatches(me),
-            rivalryRepository.observeAllFrames(me),
-        ) { matches, frames -> matches to frames }
+        // Frames are a collection-group query that only feeds the Stats tab's tags.
+        val frames = rivalryRepository.observeAllFrames(me)
         combine(
             rivalryRepository.observeRivalry(rivalryId),
             rivalryRepository.observeSessions(me),
             playerRepository.observePlayers(Rivalry.playersOf(rivalryId)),
-            statsInput,
+            frames,
             local,
-        ) { r, allSessions, players, (matches, frames), local ->
+        ) { r, allSessions, players, frames, local ->
             rivalry = r
             if (r == null || local.removed) return@combine RivalryUiState(loading = false, gone = true)
             val rivalId = r.rivalOf(me)
@@ -126,7 +122,7 @@ class RivalryViewModel(
                 myWins = totals.winsOf(me),
                 rivalWins = totals.winsOf(rivalId),
                 activeSession = active?.let {
-                    ActiveSessionSummary(it.id, it.matchWins.winsOf(me), it.matchWins.winsOf(rivalId))
+                    ActiveSessionSummary(it.id, it.frameWins.winsOf(me), it.frameWins.winsOf(rivalId))
                 },
                 sessions = SessionRepository.pastSessions(sessions).map { s ->
                     SessionItem(
@@ -134,12 +130,12 @@ class RivalryViewModel(
                         startedAt = s.startedAt,
                         endedAt = s.endedAt,
                         venue = s.venue,
-                        myWins = s.matchWins.winsOf(me),
-                        rivalWins = s.matchWins.winsOf(rivalId),
+                        myWins = s.frameWins.winsOf(me),
+                        rivalWins = s.frameWins.winsOf(rivalId),
                     )
                 },
-                // The calculator drops any match or frame from a session outside this rivalry.
-                stats = StatsCalculator.compute(me, rivalId, sessions, matches, frames),
+                // The calculator drops any frame from a session outside this rivalry.
+                stats = StatsCalculator.compute(me, rivalId, sessions, frames),
                 recentVenues = SessionRepository.recentVenues(sessions),
                 pendingSync = allSessions.hasPendingWrites,
                 starting = local.starting,
@@ -148,19 +144,19 @@ class RivalryViewModel(
             )
         }
     }
-        // Stats are recomputed from every match and frame whenever any of them change.
+        // Stats are recomputed from every session and frame whenever any of them change.
         .flowOn(Dispatchers.Default)
         .catch { emit(RivalryUiState(loading = false, error = messageFor(it))) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RivalryUiState())
 
-    fun startSession(settings: MatchSettings, venue: String?) {
+    fun startSession(gameType: GameType?, venue: String?) {
         val me = authRepository.currentUser?.uid ?: return
         val r = rivalry ?: return
         if (local.value.starting) return
         local.update { it.copy(starting = true, error = null) }
         viewModelScope.launch {
             try {
-                val id = rivalryRepository.startSession(r, me, settings, venue)
+                val id = rivalryRepository.startSession(r, me, gameType, venue)
                 local.update { it.copy(starting = false, openSessionId = id) }
             } catch (e: CancellationException) {
                 throw e

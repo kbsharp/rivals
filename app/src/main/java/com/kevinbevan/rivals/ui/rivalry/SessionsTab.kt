@@ -24,7 +24,7 @@ import java.time.Duration
 import java.time.Instant
 
 /**
- * The nights you've played, newest first: the date, where and how long, the score, and who took
+ * The sessions you've played, newest first: the date, where and how long, the score, and who took
  * it. Rows, not cards — space separates them, and only the "you won" caption carries colour.
  */
 @Composable
@@ -33,7 +33,7 @@ internal fun SessionsTab(uiState: RivalryUiState, onOpen: (String) -> Unit) {
         uiState.error != null -> ErrorState(uiState.error)
         uiState.sessions.isEmpty() -> EmptyState(
             title = "No sessions yet",
-            body = "Start a session and it'll be here once you end it, with every match and " +
+            body = "Start a session and it'll be here once you end it, with every " +
                 "rack you played.",
         )
         else -> Column {
@@ -85,7 +85,7 @@ private fun SessionRow(item: SessionItem, rivalName: String, onClick: () -> Unit
     }
 }
 
-/** How long the night ran: "3h", "2h 30m", "45m". Empty when it isn't known. */
+/** How long the session ran: "3h", "2h 30m", "45m". Empty when it isn't known. */
 internal fun formatLength(start: Instant?, end: Instant?): String {
     if (start == null || end == null) return ""
     val minutes = Duration.between(start, end).toMinutes()

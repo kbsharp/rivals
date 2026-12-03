@@ -28,10 +28,11 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureScreenRoboImage
-import com.kevinbevan.rivals.data.MatchDefaults
+import com.kevinbevan.rivals.data.GameDefaults
 import com.kevinbevan.rivals.domain.Count
 import com.kevinbevan.rivals.domain.GameTypeStats
 import com.kevinbevan.rivals.domain.NightsRecord
+import com.kevinbevan.rivals.domain.ScoreRules
 import com.kevinbevan.rivals.domain.Record
 import com.kevinbevan.rivals.domain.Stats
 import com.kevinbevan.rivals.domain.Streak
@@ -39,9 +40,6 @@ import com.kevinbevan.rivals.model.Frame
 import com.kevinbevan.rivals.model.FrameEvent
 import com.kevinbevan.rivals.model.GameType
 import com.kevinbevan.rivals.model.Invite
-import com.kevinbevan.rivals.model.Match
-import com.kevinbevan.rivals.model.MatchSettings
-import com.kevinbevan.rivals.model.MatchWithFrames
 import com.kevinbevan.rivals.model.Player
 import com.kevinbevan.rivals.model.Session
 import com.kevinbevan.rivals.model.Status
@@ -66,7 +64,6 @@ import com.kevinbevan.rivals.ui.rivalry.SessionItem
 import com.kevinbevan.rivals.ui.session.DoubleFrame
 import com.kevinbevan.rivals.ui.session.FrameReceipt
 import com.kevinbevan.rivals.ui.session.FullTime
-import com.kevinbevan.rivals.ui.session.MatchResult
 import com.kevinbevan.rivals.ui.session.Notice
 import com.kevinbevan.rivals.ui.session.PlayerSide
 import com.kevinbevan.rivals.ui.session.SessionActions
@@ -104,8 +101,8 @@ class FlowScreenshots(private val theme: String) {
 
     private fun setContent(landscape: Boolean, phone: Boolean = false, content: @Composable () -> Unit) {
         compose.setContent {
-            val defaults = remember { MatchDefaults() }
-            CompositionLocalProvider(LocalMatchDefaults provides defaults) {
+            val defaults = remember { GameDefaults() }
+            CompositionLocalProvider(LocalGameDefaults provides defaults) {
                 RivalsTheme(darkTheme = dark) {
                     if (landscape) {
                         // As in Screenshots: the scoreboard at a landscape phone's size, without
@@ -200,28 +197,19 @@ class FlowScreenshots(private val theme: String) {
     private fun board(
         a: Int = 4,
         b: Int = 2,
-        matchesA: Int = 2,
-        matchesB: Int = 1,
-        race: Int? = 5,
         game: GameType? = GameType.NINE_BALL,
         receipt: FrameReceipt? = frame6,
         canUndo: Boolean = true,
         pending: Boolean = false,
-        running: Boolean = true,
-        justWon: MatchResult? = null,
         notice: Notice? = null,
         names: Pair<String, String> = "Kevin" to "Julian",
     ) = SessionUiState(
         loading = false,
-        me = PlayerSide("a", names.first, frames = a, matches = matchesA),
-        rival = PlayerSide("b", names.second, frames = b, matches = matchesB),
-        match = Match(
-            "m", matchesA + matchesB + 1, MatchSettings(game, race), Status.ACTIVE, mapOf("a" to a, "b" to b),
-            startedAt = Instant.now().minusSeconds(754),
-        ).takeIf { running },
-        lastSettings = MatchSettings(game, race),
+        me = PlayerSide("a", names.first, frames = a),
+        rival = PlayerSide("b", names.second, frames = b),
+        gameType = game,
+        startedAt = Instant.now().minusSeconds(754),
         lastFrame = receipt?.copy(winnerName = if (receipt.winnerId == "a") names.first else names.second),
-        justWon = justWon,
         canUndo = canUndo,
         pendingSync = pending,
         notice = notice,
@@ -229,53 +217,36 @@ class FlowScreenshots(private val theme: String) {
 
     @Composable private fun Board(state: SessionUiState) = SessionContent(state, SessionActions())
 
-    private val won = MatchResult("m4", 4, "9-ball", "a", "Kevin", 5, 2, "Match 5 starts now. Session 3 – 1.")
-    private val winningFrame = FrameReceipt(7, "a", "Kevin", theirPhone = false, events = emptySet())
-    private val empty = board(a = 0, b = 0, matchesA = 0, matchesB = 0, receipt = null, canUndo = false)
+    private val empty = board(a = 0, b = 0, receipt = null, canUndo = false)
 
     @Test fun sessionLoading() = shoot("session-loading", landscape = true) { Board(SessionUiState()) }
     @Test fun sessionBoard() = shoot("session-board", landscape = true) { Board(board()) }
     @Test fun sessionPending() = shoot("session-pending", landscape = true) { Board(board(pending = true)) }
-    @Test fun sessionOpenEnded() = shoot("session-open-ended", landscape = true) { Board(board(a = 7, b = 6, race = null, game = null)) }
-    @Test fun sessionHillHill() = shoot("session-hill-hill", landscape = true) { Board(board(a = 4, b = 4)) }
+    @Test fun sessionNoGame() = shoot("session-no-game", landscape = true) { Board(board(a = 17, b = 16, game = null)) }
     @Test fun sessionFirstFrame() = shoot("session-first-frame", landscape = true) { Board(empty) }
     @Test fun sessionQuickGame() = shoot("session-quick-game", landscape = true) { Board(board(names = "Kevin" to "Tom")) }
-    @Test fun sessionNext() = shoot("session-next", landscape = true) { Board(board(running = false)) }
-    @Test fun sessionNextNotice() = shootMessage("session-next-notice", landscape = true) {
-        Board(board(running = false, notice = Notice(1, "Match 4 ended · no winner")))
-    }
-    @Test fun sessionWon() = shoot("session-won", landscape = true) {
-        Board(board(a = 0, b = 0, matchesA = 3, matchesB = 1, justWon = won, receipt = winningFrame))
-    }
-    @Test fun sessionWonTagged() = shoot("session-won-tagged", landscape = true) {
-        Board(board(a = 0, b = 0, matchesA = 3, matchesB = 1, justWon = won, receipt = winningFrame.copy(events = setOf(FrameEvent.BREAK_AND_RUN))))
-    }
-    @Test fun sessionWonChange() = shoot("session-won-change", landscape = true, steps = { tap("Change") }) {
-        Board(board(a = 0, b = 0, matchesA = 3, matchesB = 1, justWon = won, receipt = winningFrame))
-    }
     @Test fun sessionMessage() = shootMessage("session-message", landscape = true) {
         Board(board(notice = Notice(1, "Couldn't save to the server: you're offline", warning = true)))
     }
 
-    // Full time, on both phones.
+    // The final panel, on both phones.
     private val fullTime = FullTime(
         venue = "The Crown",
         length = java.time.Duration.ofMinutes(182),
         winnerId = "a",
-        headline = "Kevin wins the session 3\u00A0–\u00A01",
-        summary = "Four matches, 26 racks. 2 break & runs, a golden break and a hill-hill decider.",
+        headline = "Kevin wins the session 15\u00A0–\u00A011",
+        summary = "26 racks. 2 break & runs, a golden break and a comeback.",
         allTime = 13 to 9,
-        lastMatch = Match("m4", 4, MatchSettings(GameType.NINE_BALL, 5), Status.ENDED, mapOf("a" to 5, "b" to 4)),
     )
     @Test fun sessionFullTime() = shoot("session-full-time", landscape = true) {
-        Board(board(a = 5, b = 4, matchesA = 3, matchesB = 1, running = false).copy(fullTime = fullTime))
+        Board(board(a = 15, b = 11).copy(fullTime = fullTime))
     }
     @Test fun sessionFullTimeLevel() = shoot("session-full-time-level", landscape = true) {
         Board(
-            board(a = 2, b = 5, matchesA = 1, matchesB = 1, running = false, names = "Kevin" to "Tom").copy(
+            board(a = 6, b = 6, names = "Kevin" to "Tom").copy(
                 fullTime = fullTime.copy(
                     venue = null, length = java.time.Duration.ofMinutes(48), winnerId = null,
-                    headline = "Session tied, 1 – 1", summary = "Two matches, 12 racks.", allTime = null,
+                    headline = "Session tied, 6 – 6", summary = "12 racks.", allTime = null,
                 ),
             ),
         )
@@ -298,29 +269,20 @@ class FlowScreenshots(private val theme: String) {
         Board(board(receipt = frame6.copy(events = setOf(FrameEvent.BREAK_AND_RUN))))
     }
 
-    // The match sheet behind ≡, and what it opens.
+    // The sheet behind ≡, and what it opens.
     @Test fun sessionSheet() = shoot("session-sheet", landscape = true, steps = { tapIcon("Game menu") }) { Board(board()) }
-    @Test fun sessionSheetNewMatch() = shoot("session-sheet-new-match", landscape = true, steps = { tapIcon("Game menu") }) {
-        Board(board(a = 0, b = 0))
+    @Test fun sessionSheetNoGame() = shoot("session-sheet-no-game", landscape = true, steps = { tapIcon("Game menu") }) {
+        Board(board(a = 7, b = 6, game = null))
     }
-    @Test fun sessionSheetOpenEnded() = shoot("session-sheet-open-ended", landscape = true, steps = { tapIcon("Game menu") }) {
-        Board(board(a = 7, b = 6, race = null, game = null))
-    }
-    @Test fun sessionEndMatch() = shoot("session-end-match", landscape = true, dialog = true, steps = {
-        tapIcon("Game menu"); tap("End match")
-    }) { Board(board()) }
-    @Test fun sessionEndMatchOpenEnded() = shoot("session-end-match-open-ended", landscape = true, dialog = true, steps = {
-        tapIcon("Game menu"); tap("End match")
-    }) { Board(board(a = 7, b = 6, race = null, game = null)) }
+    @Test fun sessionEndSessionTied() = shoot("session-end-session-tied", landscape = true, dialog = true, steps = {
+        tapIcon("Game menu"); tap("End session")
+    }) { Board(board(a = 6, b = 6)) }
     @Test fun sessionEndSession() = shoot("session-end-session", landscape = true, dialog = true, steps = {
         tapIcon("Game menu"); tap("End session")
     }) { Board(board()) }
     @Test fun sessionEndSessionEmpty() = shoot("session-end-session-empty", landscape = true, dialog = true, steps = {
         tapIcon("Game menu"); tap("End session")
     }) { Board(empty) }
-    @Test fun sessionNextEndSession() = shoot("session-next-end-session", landscape = true, dialog = true, steps = {
-        tapIcon("Game menu")
-    }) { Board(board(running = false)) }
 
     // ---- Home ----
 
@@ -387,10 +349,10 @@ class FlowScreenshots(private val theme: String) {
     // ---- Rivalry ----
 
     private val stats = Stats(
-        "a", "b", Record(12, 9), Record(61, 55), NightsRecord(4, 2, 1),
+        "a", "b", NightsRecord(12, 9, 1), Record(61, 55),
         mapOf(
-            GameType.NINE_BALL to GameTypeStats(Record(9, 5), Record(44, 35)),
-            GameType.TEN_BALL to GameTypeStats(Record(3, 4), Record(17, 20)),
+            GameType.NINE_BALL to GameTypeStats(NightsRecord(9, 5), Record(44, 35)),
+            GameType.TEN_BALL to GameTypeStats(NightsRecord(3, 4, 1), Record(17, 20)),
         ),
         Streak("b", 2),
         mapOf("a" to 5, "b" to 3),
@@ -435,32 +397,28 @@ class FlowScreenshots(private val theme: String) {
     private fun detail(
         loading: Boolean = false,
         found: Boolean = true,
-        matches: Boolean = true,
+        played: Boolean = true,
         rivalName: String = "Julian",
         long: Boolean = false,
     ): SessionDetailUiState {
         val br = FrameEvent.BREAK_AND_RUN
-        fun frames(vararg w: String) = w.mapIndexed { i, x -> Frame("f$i", i + 1, x, recordedBy = "a", events = if (i == 0) setOf(br) else emptySet()) }
-        fun match(n: Int, a: Int, b: Int, winner: String?) =
-            Match("m$n", n, MatchSettings(GameType.NINE_BALL, 3), Status.ENDED, mapOf("a" to a, "b" to b), winner)
+        val winners = when {
+            !played -> ""
+            // A long session, so the page scrolls far enough to fold the score away.
+            long -> "aabaabbbaaabbbabbbabbaabababbbab"
+            else -> "aabaabbbab"
+        }
+        val frames = winners.mapIndexed { i, x -> Frame("f$i", i + 1, "$x", recordedBy = "a", events = if (i == 0) setOf(br) else emptySet()) }
+        val wins = mapOf("a" to winners.count { it == 'a' }, "b" to winners.count { it == 'b' })
         return SessionDetailUiState(
             loading = loading,
-            session = Session("s", listOf("a", "b"), Status.ENDED, start, start.plusSeconds(10_800), "The Crown", "a", mapOf("a" to 1, "b" to 1)),
-            me = DetailPlayer("a", "Kevin", 1).takeIf { found },
-            rival = DetailPlayer("b", rivalName, 1).takeIf { found },
-            matches = if (matches) {
-                listOf(
-                    MatchWithFrames(match(1, 3, 1, "a"), frames("a", "a", "b", "a")),
-                    MatchWithFrames(match(2, 2, 3, "b"), frames("a", "a", "b", "b", "b")),
-                ) + if (long) {
-                    // A long open-ended match, so the page scrolls far enough to fold the score away.
-                    listOf(MatchWithFrames(match(3, 6, 8, "b"), frames(*"aaabbbabbbabba".map { "$it" }.toTypedArray())))
-                } else {
-                    emptyList()
-                }
-            } else {
-                emptyList()
-            },
+            session = Session(
+                "s", listOf("a", "b"), Status.ENDED, start, start.plusSeconds(10_800), "The Crown", "a",
+                frameWins = wins, gameType = GameType.NINE_BALL, winnerId = ScoreRules.leader(wins),
+            ),
+            me = DetailPlayer("a", "Kevin", wins.getValue("a")).takeIf { found },
+            rival = DetailPlayer("b", rivalName, wins.getValue("b")).takeIf { found },
+            frames = frames,
         )
     }
 
@@ -468,7 +426,7 @@ class FlowScreenshots(private val theme: String) {
 
     @Test fun detailLoading() = shoot("detail-loading") { Detail(detail(loading = true)) }
     @Test fun detailNotFound() = shoot("detail-not-found") { Detail(detail(found = false)) }
-    @Test fun detailNoMatches() = shoot("detail-no-matches") { Detail(detail(matches = false)) }
+    @Test fun detailNoRacks() = shoot("detail-no-racks") { Detail(detail(played = false)) }
     @Test fun detailQuickGame() = shoot("detail-quick-game") { Detail(detail(rivalName = "Tom")) }
     @Test fun detailQuickGameSave() = shoot("detail-quick-game-save") {
         SessionDetailContent(detail(rivalName = "Tom"), onBack = {}, onDelete = {}, onSave = {})

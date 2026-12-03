@@ -17,21 +17,21 @@ Dark is the design; light is derived from it later.
 | Token | Hex | Used for |
 |---|---|---|
 | `base` | `#0D0B14` | App and scoreboard background. Not black: panels must stay visible. |
-| `surface` | `#18151F` | Panels, the match-won banner, row avatars. |
+| `surface` | `#18151F` | Panels, the final panel, row avatars. |
 | `raised` | `#231F2C` | Chips, secondary buttons, ring track. |
-| `hairline` | `#332D40` | Empty race pips, the dash between scores. Never a divider line. |
+| `hairline` | `#332D40` | The dash between scores, a tied session in the form bar. Never a divider line. |
 | `fg` | `#F4F5F7` | Scores, headings, the primary button's fill. |
 | `fg-2` | `#ABA6BA` | Secondary text. |
 | `fg-3` | `#857F96` | Small uppercase labels (5.1:1 on base). |
-| `you` | `#3FE3EC` | Your name, pips, bars, "you won". |
-| `you-tint` | `you` at 16% | Chips on your side ("On the hill"). |
-| `rival` | `#FF5FA8` | Your rival's name, pips, bars, "they won". |
+| `you` | `#3FE3EC` | Your name, bars, "you won". |
+| `you-tint` | `you` at 16% | Chips and rack boxes on your side. |
+| `rival` | `#FF5FA8` | Your rival's name, bars, "they won". |
 | `rival-tint` | `rival` at 16% | Chips on their side. |
 | `live` | `#FFB020` | The live dot, delete and errors. Amber, because red sits too close to the rival's pink. |
 
 Rules that come with it:
 
-- **Scores are white**, always. A player's colour appears on their name label, their race pips,
+- **Scores are white**, always. A player's colour appears on their name label,
   their bar in a stat, and the "you won" caption — not on the number.
 - **The primary button is white** with `base` text. Colour is never used for a plain action.
 - **A chosen chip is `you` on `you-tint`.** Being chosen is a state, so it takes the accent
@@ -54,7 +54,7 @@ Two families, both open licence, bundled in the app (not downloaded):
 |---|---|---|
 | score | Montserrat 700, sized to ~52% of the half's height | The scoreboard numbers (Home's hero stays 800) |
 | display | Montserrat 800 · 56 / 60 | Head-to-head on a session, an invite, Sign in |
-| headline | Montserrat 700 · 24 / 30 | Screen titles, the match-won line |
+| headline | Montserrat 700 · 24 / 30 | Screen titles, the final panel's line |
 | title | Barlow 600 · 20 / 26 | Row titles, card headings |
 | body | Barlow 400 · 16 / 22 | Sentences |
 | label | Barlow 600 · 12 / 16, uppercase, +0.12em tracking, `fg-3` | Everything above a value |
@@ -80,19 +80,19 @@ Two families, both open licence, bundled in the app (not downloaded):
 - 150–250ms, no bounce.
 - The score rolls when it changes; nothing else on the scoreboard moves.
 - A crisp haptic on every score change.
-- When a match is won, the board dims and a panel names the winner and the score, with Undo in it.
+- When the session ends, the board dims and a panel names the winner and the score, on both phones.
 
 ## The screens, as drawn in the mock-ups
 
 - **Scoreboard:** charcoal field, both halves tappable. Player name above in their colour (20sp,
-  read from across the table), the white score, then five race pips. A quiet line along the
-  top holds the back-to-Home arrow and the match, game and race on the left, the clock centred
-  with Undo beside it, and tonight's score and ≡ on the right. The foot of the board holds only
+  read from across the table), then the white score. A quiet line along the top holds the
+  back-to-Home arrow and the game on the left, the clock centred with Undo beside it, and ≡ on
+  the right (with who's scoring, on the watching phone). The foot of the board holds only
   the last frame's receipt, centred. Neither line, nor the system gesture strip, is
   part of either half's tap target, and the navigation bar stays so one swipe leaves the app. Nothing sits on the
   centre line.
-- **Scoreboard, match won:** the halves dim to 30%, a `surface` panel gives the match, "Kevin
-  takes it 5 – 2", what happens next, and an Undo button.
+- **Scoreboard, final:** the halves dim to 30%, a `surface` panel gives where and how long,
+  "Kevin wins the session 7 – 4", what happened, and the all-time score.
 - **Home:** all-time score in big white numbers, each over its player's name in their colour, the
   last ten nights as a colour bar with who leads them, tonight's score, then the primary action.
   Below, three labelled blocks: **Rivals** (invites, the other rivals, Add a rival), **Play**
@@ -110,9 +110,7 @@ The screens are built. Three things the brief didn't pin down, decided in the bu
 - **Home's all-time score is 96 / 96**, not the 56 / 60 `display` step. The mock-up draws it at
   96 on a 390dp phone and 56 is too quiet to be the screen's hero; `display` keeps its size
   everywhere else.
-- **Home's form bar counts nights, not matches.** Home reads sessions; per-match form would be a
-  collection-group query per rivalry. A drawn night is `hairline`, so the bar has three states.
-  The mock-up says "last 10 matches"; the rivalry screen's Stats tab has the per-match record.
+- **Home's form bar counts sessions.** A tied session is `hairline`, so the bar has three states.
 - **The light theme is derived, not designed.** The neutrals invert (`base` #F7F8FA, `surface`
   white, `fg` #15171C) and the two player colours darken until they carry 4.5:1 on the light
   ground: `you` #00788A, `rival` #C2186A, `live` #9A5B00 (neutrals `base` #F8F7FA, `fg` #15131C).
@@ -163,17 +161,16 @@ Agreed with Kevin in UX phase 3 (`design/ux-plan.md`, Decisions); the mock-ups a
 
 - **An action lives on the thing it acts on.** About the last frame (undo, tags): on the last
   frame's receipt at the foot of the board (tags), and Undo beside the clock at the top, away from
-  the back arrow. About the match: the match sheet behind ≡, or the
-  match-won panel for the next match. About the night: last in the match sheet, set apart.
+  the back arrow. About the session (the game, ending it): the sheet behind ≡.
 - **The other phone is never surprised.** Anything done to the score (a frame, an undo, a tag)
   is named on both phones, and says when it came from the other phone.
 - **Messages on the scoreboard go at the foot of the board**, in place of the receipt, never over a
   button, and never as a snackbar outside the palette.
 - **Back from the scoreboard goes Home**, whether you use the arrow or the system gesture.
-  Leaving never ends the night, and resuming shows the board as you left it.
-- **A night ends at the table:** a full-time panel on both phones, then Home.
+  Leaving never ends the session, and resuming shows the board as you left it.
+- **A session ends at the table:** a final panel on both phones, then Home.
 - **The top and foot lines are read from the rail.** Their text is Barlow 600 14 sp, +0.06em, in `fg-2`,
-  and tonight's score is white Montserrat 700 20 sp. This is the one place outside the type table's
+  the clock white Montserrat 16 sp. This is the one place outside the type table's
   steps. Nothing on them moves when something else comes and goes: the clock stays centred
   whether Undo shows or not, and the unsynced cloud has its own slot beside the receipt. A double frame (two within 10 s from different phones) is the one amber state on the board.
 
@@ -188,9 +185,17 @@ Kevin chose "D" from <https://claude.ai/artifact/Mg6t84ekAHKg6EkM7cFwkD>.
 - **The session detail scrolls as one page, and its score folds into the top bar.** Once the
   scoreboard has scrolled away the date gives way to "KEVIN 1 – 1 LARA" (a crossfade). The page
   slides under the bar through a 24dp fade in `base`: an edge, not decoration, and not a divider.
-- **Its rhythm:** tight inside a group (4–12dp), 32dp between groups. Each match is a `surface`
-  panel; its frames are seven to a row, as wide as the row allows up to 48dp; its story rows
+- **Its rhythm:** tight inside a group (4–12dp), 32dp between groups. The racks are one `surface`
+  panel, seven to a row, as wide as the row allows up to 48dp; its story rows
   are at least 40dp tall. Stat rows are 48dp everywhere.
+
+## Sessions are one score (2026-12-03)
+
+Matches are gone. In eight years Kevin and Julian have never played two in a night, so a session
+is one run of racks with no race: it goes on until someone ends it, and whoever is ahead wins it
+(a tie counts for neither). The scoreboard shows the session's racks; the all-time score counts
+sessions won. With no race there are no pips, no "On the hill" chip, no match-won panel and no
+between-matches panel. The ≡ sheet holds only the game and End session.
 
 ## Open design questions
 

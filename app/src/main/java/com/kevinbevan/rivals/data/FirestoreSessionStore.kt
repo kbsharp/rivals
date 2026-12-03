@@ -13,7 +13,6 @@ import com.kevinbevan.rivals.domain.DocPath
 import com.kevinbevan.rivals.domain.Schema
 import com.kevinbevan.rivals.domain.WritePlan
 import com.kevinbevan.rivals.model.Frame
-import com.kevinbevan.rivals.model.Match
 import com.kevinbevan.rivals.model.Session
 import com.kevinbevan.rivals.model.displayNames
 import kotlinx.coroutines.channels.BufferOverflow
@@ -48,13 +47,8 @@ class FirestoreSessionStore(
             .filter { it.exists() || !it.metadata.isFromCache }
             .map { snap -> Synced(snap.takeIf { it.exists() }?.toSession(), snap.metadata.hasPendingWrites()) }
 
-    override fun observeMatches(sessionId: String): Flow<Synced<List<Match>>> =
-        matchesQuery(sessionId).snapshots(MetadataChanges.INCLUDE).map { snap ->
-            Synced(snap.documents.map { it.toMatch() }, snap.metadata.hasPendingWrites())
-        }
-
-    override fun observeFrames(sessionId: String, matchId: String): Flow<Synced<List<Frame>>> =
-        framesQuery(sessionId, matchId).snapshots(MetadataChanges.INCLUDE).map { snap ->
+    override fun observeFrames(sessionId: String): Flow<Synced<List<Frame>>> =
+        framesQuery(sessionId).snapshots(MetadataChanges.INCLUDE).map { snap ->
             Synced(snap.documents.map { it.toFrame() }, snap.metadata.hasPendingWrites())
         }
 
@@ -71,19 +65,12 @@ class FirestoreSessionStore(
         return snap.toSession()
     }
 
-    override suspend fun loadMatches(sessionId: String): List<Match> {
-        val query = matchesQuery(sessionId)
-        val cached = query.get(Source.CACHE).await()
-        val snap = if (cached.isEmpty) query.get().await() else cached
-        return snap.documents.map { it.toMatch() }.sortedByDescending { it.number }
-    }
-
-    override suspend fun loadFrames(sessionId: String, match: Match): List<Frame> {
-        if (match.framesPlayed == 0) return emptyList()
-        val query = framesQuery(sessionId, match.id)
+    override suspend fun loadFrames(session: Session): List<Frame> {
+        if (session.framesPlayed == 0) return emptyList()
+        val query = framesQuery(session.id)
         var snap: QuerySnapshot = query.get(Source.CACHE).await()
         // Fewer cached frames than the tally says means some were never downloaded.
-        if (snap.size() < match.framesPlayed) snap = query.get().await()
+        if (snap.size() < session.framesPlayed) snap = query.get().await()
         return snap.documents.map { it.toFrame() }
     }
 
@@ -99,11 +86,8 @@ class FirestoreSessionStore(
 
     private fun sessionRef(sessionId: String) = db.ref(DocPath.SessionDoc(sessionId))
 
-    private fun matchesQuery(sessionId: String): Query =
-        sessionRef(sessionId).collection(Schema.MATCHES).orderBy(Schema.NUMBER)
-
-    private fun framesQuery(sessionId: String, matchId: String): Query =
-        db.ref(DocPath.MatchDoc(sessionId, matchId)).collection(Schema.FRAMES).orderBy(Schema.NUMBER)
+    private fun framesQuery(sessionId: String): Query =
+        sessionRef(sessionId).collection(Schema.FRAMES).orderBy(Schema.NUMBER)
 }
 
 // Pending server timestamps read as the local estimate rather than null.
@@ -111,5 +95,4 @@ internal fun DocumentSnapshot.fields(): Map<String, Any?> =
     getData(DocumentSnapshot.ServerTimestampBehavior.ESTIMATE).orEmpty()
 
 internal fun DocumentSnapshot.toSession() = sessionFrom(id, fields())
-internal fun DocumentSnapshot.toMatch() = matchFrom(id, fields())
 internal fun DocumentSnapshot.toFrame() = frameFrom(id, fields())

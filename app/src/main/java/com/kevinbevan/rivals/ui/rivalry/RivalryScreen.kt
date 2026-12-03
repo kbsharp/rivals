@@ -35,7 +35,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kevinbevan.rivals.R
-import com.kevinbevan.rivals.model.MatchSettings
+import com.kevinbevan.rivals.model.GameType
 import com.kevinbevan.rivals.ui.components.IconAction
 import com.kevinbevan.rivals.ui.components.Label
 import com.kevinbevan.rivals.ui.components.LoadingState
@@ -80,13 +80,13 @@ fun RivalryScreen(
 
 /**
  * One rival, whole: the win ring beside the all-time score, the one action worth taking, and
- * the nights you've played and the stats behind them as two tabs. History and Stats used to be
+ * the sessions you've played and the stats behind them as two tabs. History and Stats used to be
  * screens of their own; nothing was on them that doesn't belong here.
  */
 @Composable
 internal fun RivalryContent(
     uiState: RivalryUiState,
-    onStartSession: (MatchSettings, String?) -> Unit,
+    onStartSession: (GameType?, String?) -> Unit,
     onResumeSession: (String) -> Unit,
     onOpenSessionDetail: (String) -> Unit,
     onRemove: () -> Unit,
@@ -145,9 +145,9 @@ internal fun RivalryContent(
     if (choosingSettings) {
         NewSessionDialog(
             recentVenues = uiState.recentVenues,
-            onStart = { settings, venue ->
+            onStart = { gameType, venue ->
                 choosingSettings = false
-                onStartSession(settings, venue)
+                onStartSession(gameType, venue)
             },
             onDismiss = { choosingSettings = false },
         )
@@ -233,17 +233,17 @@ private fun Header(uiState: RivalryUiState) {
 
 /** "Julian has won the last 2", or what to expect when nothing has been played. */
 private fun streakLine(uiState: RivalryUiState): String {
-    val stats = uiState.stats ?: return "Matches won"
+    val stats = uiState.stats ?: return "Sessions won"
     val streak = stats.currentStreak
     val name = if (streak.playerId == stats.myId) "You have" else "${uiState.rivalName} has"
     return when {
-        streak.playerId == null -> "No matches finished yet"
+        streak.playerId == null -> "No sessions finished yet"
         streak.length == 1 -> "$name won the last one"
         else -> "$name won the last ${streak.length}"
     }
 }
 
-/** The screen's one action: resume tonight, or start a night. */
+/** The screen's one action: resume the running session, or start one. */
 @Composable
 private fun PrimaryAction(
     uiState: RivalryUiState,

@@ -1,6 +1,6 @@
 package com.kevinbevan.rivals.model
 
-/** Lifecycle of a session or a match. [wire] is the value stored in Firestore. */
+/** Lifecycle of a session. [wire] is the value stored in Firestore. */
 enum class Status(val wire: String) {
     ACTIVE("active"),
     ENDED("ended"),

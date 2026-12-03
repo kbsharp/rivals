@@ -2,13 +2,13 @@ package com.kevinbevan.rivals.data
 
 import com.kevinbevan.rivals.domain.DocPath
 import com.kevinbevan.rivals.domain.DocPath.FrameDoc
-import com.kevinbevan.rivals.domain.DocPath.MatchDoc
 import com.kevinbevan.rivals.domain.DocPath.SessionDoc
 import com.kevinbevan.rivals.domain.Docs
 import com.kevinbevan.rivals.domain.PlanApplier
+import com.kevinbevan.rivals.domain.Schema
+import com.kevinbevan.rivals.domain.ScoreRules
 import com.kevinbevan.rivals.domain.WritePlan
 import com.kevinbevan.rivals.model.Frame
-import com.kevinbevan.rivals.model.Match
 import com.kevinbevan.rivals.model.Session
 import com.kevinbevan.rivals.model.capitalised
 import java.io.File
@@ -77,11 +77,8 @@ class LocalSessionStore(
             .distinctUntilChanged()
             .map { Synced(it, hasPendingWrites = false) }
 
-    override fun observeMatches(sessionId: String): Flow<Synced<List<Match>>> =
-        docs.map { matches(it, sessionId) }.distinctUntilChanged().map { Synced(it, hasPendingWrites = false) }
-
-    override fun observeFrames(sessionId: String, matchId: String): Flow<Synced<List<Frame>>> =
-        docs.map { frames(it, sessionId, matchId) }.distinctUntilChanged().map { Synced(it, hasPendingWrites = false) }
+    override fun observeFrames(sessionId: String): Flow<Synced<List<Frame>>> =
+        docs.map { frames(it, sessionId) }.distinctUntilChanged().map { Synced(it, hasPendingWrites = false) }
 
     override fun observeNames(session: Session): Flow<Map<String, String>> =
         flowOf(session.names.mapValues { capitalised(it.value) })
@@ -90,11 +87,8 @@ class LocalSessionStore(
         docs.value[SessionDoc(sessionId)]?.let { sessionFrom(sessionId, it) }
             ?: error("Game $sessionId doesn't exist")
 
-    override suspend fun loadMatches(sessionId: String): List<Match> =
-        matches(docs.value, sessionId).sortedByDescending { it.number }
-
-    override suspend fun loadFrames(sessionId: String, match: Match): List<Frame> =
-        frames(docs.value, sessionId, match.id)
+    override suspend fun loadFrames(session: Session): List<Frame> =
+        frames(docs.value, session.id)
 
     override fun commit(plan: WritePlan) {
         _docs.update { PlanApplier.apply(it, plan, now()) }
@@ -117,13 +111,9 @@ class LocalSessionStore(
         }
     }
 
-    private fun matches(docs: Docs, sessionId: String): List<Match> =
-        docs.mapNotNull { (path, d) -> (path as? MatchDoc)?.takeIf { it.sessionId == sessionId }?.let { matchFrom(it.matchId, d) } }
-            .sortedBy { it.number }
-
-    private fun frames(docs: Docs, sessionId: String, matchId: String): List<Frame> =
+    private fun frames(docs: Docs, sessionId: String): List<Frame> =
         docs.mapNotNull { (path, d) ->
-            (path as? FrameDoc)?.takeIf { it.sessionId == sessionId && it.matchId == matchId }?.let { frameFrom(it.frameId, d) }
+            (path as? FrameDoc)?.takeIf { it.sessionId == sessionId }?.let { frameFrom(it.frameId, d) }
         }.sortedBy { it.number }
 
     private fun read(file: File): Docs = try {
@@ -141,26 +131,67 @@ class LocalSessionStore(
             docs.entries.associate { (path, fields) -> pathString(path) to toJson(fields) },
         ).toString()
 
-        fun decode(text: String): Docs =
-            Json.parseToJsonElement(text).jsonObject.entries.associate { (path, fields) ->
-                @Suppress("UNCHECKED_CAST")
-                parsePath(path) to (fromJson(fields) as Map<String, Any?>)
+        fun decode(text: String): Docs {
+            @Suppress("UNCHECKED_CAST")
+            val raw = Json.parseToJsonElement(text).jsonObject.entries.associate { (path, fields) ->
+                path to (fromJson(fields) as Map<String, Any?>)
             }
+            return fromLegacy(raw).mapKeys { (path, _) -> parsePath(path) }
+        }
 
         private fun pathString(path: DocPath): String = when (path) {
             is SessionDoc -> "sessions/${path.sessionId}"
-            is MatchDoc -> "sessions/${path.sessionId}/matches/${path.matchId}"
-            is FrameDoc -> "sessions/${path.sessionId}/matches/${path.matchId}/frames/${path.frameId}"
+            is FrameDoc -> "sessions/${path.sessionId}/frames/${path.frameId}"
         }
 
         private fun parsePath(path: String): DocPath {
             val p = path.split('/')
             return when (p.size) {
                 2 -> SessionDoc(p[1])
-                4 -> MatchDoc(p[1], p[3])
-                6 -> FrameDoc(p[1], p[3], p[5])
+                4 -> FrameDoc(p[1], p[3])
                 else -> error("Bad path $path")
             }
+        }
+
+        /**
+         * Games saved before sessions lost their matches kept racks under
+         * `sessions/{s}/matches/{m}/frames/{f}`. Each such session becomes one score: its racks
+         * move up under the session, numbered on across its matches, the tally is their total,
+         * the game is the last one named, and an ended game goes to whoever won more racks.
+         */
+        internal fun fromLegacy(raw: Map<String, Map<String, Any?>>): Map<String, Map<String, Any?>> {
+            val segments = raw.keys.associateWith { it.split('/') }
+            if (segments.values.none { it.size == 4 && it[2] == "matches" || it.size == 6 }) return raw
+            fun number(d: Map<String, Any?>?) = (d?.get(Schema.NUMBER) as? Number)?.toLong() ?: 0L
+            val out = LinkedHashMap<String, Map<String, Any?>>()
+            raw.filterKeys { segments.getValue(it).size == 4 && segments.getValue(it)[2] == "frames" }.forEach(out::put)
+            raw.filterKeys { segments.getValue(it).size == 2 }.forEach { (path, session) ->
+                val id = segments.getValue(path)[1]
+                val matches = raw.filterKeys { segments.getValue(it).let { p -> p.size == 4 && p[1] == id && p[2] == "matches" } }
+                    .entries.sortedBy { number(it.value) }
+                val frames = matches.flatMap { (matchPath, _) ->
+                    raw.filterKeys { it.startsWith("$matchPath/frames/") }.entries.sortedBy { number(it.value) }
+                }
+                if (matches.isEmpty() && session.containsKey(Schema.FRAME_WINS)) {
+                    out[path] = session
+                    return@forEach
+                }
+                val tally = (session[Schema.PLAYER_IDS] as? List<*>).orEmpty().filterIsInstance<String>()
+                    .associateWith { uid -> frames.count { it.value[Schema.WINNER_ID] == uid }.toLong() }
+                frames.forEachIndexed { i, (framePath, d) ->
+                    out["sessions/$id/frames/${framePath.substringAfterLast('/')}"] = d + (Schema.NUMBER to (i + 1).toLong())
+                }
+                val game = matches.lastOrNull { it.value[Schema.GAME_TYPE] != null }?.value?.get(Schema.GAME_TYPE)
+                val ended = session[Schema.STATUS] == "ended"
+                val winner = if (ended) ScoreRules.leader(tally.mapValues { it.value.toInt() }) else null
+                out[path] = buildMap {
+                    putAll(session - "matchWins")
+                    put(Schema.FRAME_WINS, tally)
+                    if (game != null) put(Schema.GAME_TYPE, game)
+                    if (winner != null) put(Schema.WINNER_ID, winner)
+                }
+            }
+            return out
         }
 
         private fun toJson(value: Any?): JsonElement = when (value) {

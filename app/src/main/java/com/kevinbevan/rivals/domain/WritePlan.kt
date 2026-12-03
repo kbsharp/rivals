@@ -3,8 +3,7 @@ package com.kevinbevan.rivals.domain
 /** A document the plan touches. The repository turns these into Firestore references. */
 sealed interface DocPath {
     data class SessionDoc(val sessionId: String) : DocPath
-    data class MatchDoc(val sessionId: String, val matchId: String) : DocPath
-    data class FrameDoc(val sessionId: String, val matchId: String, val frameId: String) : DocPath
+    data class FrameDoc(val sessionId: String, val frameId: String) : DocPath
 }
 
 /** Sentinel field values that map onto Firestore's `FieldValue`s. */

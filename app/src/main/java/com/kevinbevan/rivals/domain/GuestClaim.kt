@@ -1,7 +1,6 @@
 package com.kevinbevan.rivals.domain
 
 import com.kevinbevan.rivals.domain.DocPath.FrameDoc
-import com.kevinbevan.rivals.domain.DocPath.MatchDoc
 import com.kevinbevan.rivals.domain.DocPath.SessionDoc
 
 /**
@@ -12,8 +11,8 @@ object GuestClaim {
 
     /**
      * The writes that copy guest session [sessionId] out of [docs] into [rivalryId], with
-     * each guest id replaced by its uid in [uidFor]. The session comes first, then its matches,
-     * then frames, so the plan can be split into batches in order.
+     * each guest id replaced by its uid in [uidFor]. The session comes first, then its frames,
+     * so the plan can be split into batches in order.
      */
     fun plan(docs: Docs, sessionId: String, uidFor: Map<String, String>, rivalryId: String): WritePlan {
         val session = checkNotNull(docs[SessionDoc(sessionId)]) { "No guest game $sessionId" }
@@ -34,21 +33,18 @@ object GuestClaim {
 
         val sessionWrite = Write.Set(
             SessionDoc(sessionId),
-            session.swap(Schema.CREATED_BY, Schema.SCORER_ID, tallyField = Schema.MATCH_WINS) - Schema.NAMES +
-                (Schema.RIVALRY_ID to rivalryId),
+            session.swap(Schema.CREATED_BY, Schema.SCORER_ID, Schema.WINNER_ID, tallyField = Schema.FRAME_WINS) -
+                Schema.NAMES + (Schema.RIVALRY_ID to rivalryId),
         )
-        val matches = docs.filterKeys { it is MatchDoc && it.sessionId == sessionId }
-            .map { (path, d) -> Write.Set(path, d.swap(Schema.WINNER_ID, tallyField = Schema.FRAME_WINS)) }
         val frames = docs.filterKeys { it is FrameDoc && it.sessionId == sessionId }
             .map { (path, d) -> Write.Set(path, d.swap(Schema.WINNER_ID, Schema.BREAKER_ID, Schema.RECORDED_BY)) }
-        return listOf(sessionWrite) + matches + frames
+        return listOf(sessionWrite) + frames
     }
 
     /** Every document of guest session [sessionId], for deleting it from the phone. */
     fun paths(docs: Docs, sessionId: String): List<DocPath> = docs.keys.filter {
         when (it) {
             is SessionDoc -> it.sessionId == sessionId
-            is MatchDoc -> it.sessionId == sessionId
             is FrameDoc -> it.sessionId == sessionId
         }
     }

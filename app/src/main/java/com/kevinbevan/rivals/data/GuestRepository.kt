@@ -4,7 +4,7 @@ import com.kevinbevan.rivals.domain.Docs
 import com.kevinbevan.rivals.domain.GuestClaim
 import com.kevinbevan.rivals.domain.ScoreRules
 import com.kevinbevan.rivals.domain.Write
-import com.kevinbevan.rivals.model.MatchSettings
+import com.kevinbevan.rivals.model.GameType
 import com.kevinbevan.rivals.model.Session
 import kotlinx.coroutines.flow.Flow
 
@@ -22,13 +22,13 @@ class GuestRepository(
      * Starts a game between [names] (left player first) and returns its id. If a guest game
      * is already running, returns that one instead.
      */
-    fun startGame(names: Pair<String, String>, settings: MatchSettings): String {
+    fun startGame(names: Pair<String, String>, gameType: GameType?): String {
         SessionRepository.oldestActive(store.sessions())?.let { return it.id }
         val ids = listOf(PLAYER_A, PLAYER_B)
         val outcome = rules.startSession(
             playerIds = ids,
             createdBy = PLAYER_A,
-            settings = settings,
+            gameType = gameType,
             names = mapOf(PLAYER_A to names.first.trim().ifEmpty { "Player 1" }, PLAYER_B to names.second.trim().ifEmpty { "Player 2" }),
         )
         store.commit(outcome.plan)

@@ -8,10 +8,9 @@ import com.kevinbevan.rivals.auth.AuthRepository
 import com.kevinbevan.rivals.data.FirestoreSessionStore
 import com.kevinbevan.rivals.data.GuestRepository
 import com.kevinbevan.rivals.data.LocalSessionStore
-import com.kevinbevan.rivals.data.MatchDefaults
+import com.kevinbevan.rivals.data.GameDefaults
 import com.kevinbevan.rivals.data.PlayerRepository
 import com.kevinbevan.rivals.data.RivalryRepository
-import com.kevinbevan.rivals.data.SeenResults
 import com.kevinbevan.rivals.data.SessionRepository
 import com.kevinbevan.rivals.domain.ScoreRules
 import java.io.File
@@ -32,11 +31,8 @@ class AppContainer(context: Context) {
 
     val playerRepository = PlayerRepository(firestore)
 
-    /** How the last match was set up, so the next one opens the same way. */
-    val matchDefaults = MatchDefaults(context)
-
-    /** Which match-won panel each session last showed, so resuming doesn't show it again. */
-    val seenResults = SeenResults(context)
+    /** The game last played, so the next session opens on it. */
+    val gameDefaults = GameDefaults(context)
 
     private val cloudStore = FirestoreSessionStore(firestore, playerRepository)
     private val guestStore = LocalSessionStore(File(context.filesDir, "guest-games.json"))

@@ -31,27 +31,26 @@ internal fun StatsTab(uiState: RivalryUiState) {
         )
         stats.frames.played == 0 -> EmptyState(
             title = "No racks played yet",
-            body = "Play a match and the numbers start here.",
+            body = "Play a session and the numbers start here.",
         )
         else -> Column {
-            StatRow("Matches", "${stats.matches.won}", "${stats.matches.lost}", yourLead = lead(stats.matches))
-            StatRow("Racks", "${stats.frames.won}", "${stats.frames.lost}", yourLead = lead(stats.frames))
             StatRow(
-                "Sessions won",
-                "${stats.nights.won}",
-                "${stats.nights.lost}",
-                yourLead = compare(stats.nights.won, stats.nights.lost),
+                "Sessions",
+                "${stats.sessions.won}",
+                "${stats.sessions.lost}",
+                yourLead = compare(stats.sessions.won, stats.sessions.lost),
             )
-            if (stats.nights.drawn > 0) {
+            if (stats.sessions.drawn > 0) {
                 // Under the label it belongs to, not under either player's number.
                 Text(
-                    "${stats.nights.drawn} tied",
+                    "${stats.sessions.drawn} tied",
                     style = Rivals.type.caption,
                     color = Rivals.colors.fg3,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().padding(bottom = Space.s8),
                 )
             }
+            StatRow("Racks", "${stats.frames.won}", "${stats.frames.lost}", yourLead = lead(stats.frames))
             val myRun = stats.longestStreaks[stats.myId] ?: 0
             val theirRun = stats.longestStreaks[stats.rivalId] ?: 0
             StatRow("Longest run", "$myRun", "$theirRun", yourLead = compare(myRun, theirRun))
@@ -73,10 +72,10 @@ internal fun StatsTab(uiState: RivalryUiState) {
                     ) {
                         Label(type.label)
                         StatRow(
-                            "Matches",
-                            "${game.matches.won}",
-                            "${game.matches.lost}",
-                            yourLead = lead(game.matches),
+                            "Sessions",
+                            "${game.sessions.won}",
+                            "${game.sessions.lost}",
+                            yourLead = compare(game.sessions.won, game.sessions.lost),
                         )
                         StatRow(
                             "Racks",

@@ -6,17 +6,17 @@ import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.AP
 import androidx.lifecycle.viewmodel.CreationExtras
 import com.kevinbevan.rivals.AppContainer
 import com.kevinbevan.rivals.RivalsApp
-import com.kevinbevan.rivals.data.MatchDefaults
+import com.kevinbevan.rivals.data.GameDefaults
 
 /** Use inside `viewModelFactory { initializer { ... } }` to reach the app's dependencies. */
 fun CreationExtras.appContainer(): AppContainer = (this[APPLICATION_KEY] as RivalsApp).container
 
 /**
- * The phone's remembered match settings. `MainActivity` provides the app's; previews and
+ * The phone's remembered game. `MainActivity` provides the app's; previews and
  * Compose tests fall back to an in-memory copy, so a render never writes to the phone.
  */
-val LocalMatchDefaults = staticCompositionLocalOf { MatchDefaults() }
+val LocalGameDefaults = staticCompositionLocalOf { GameDefaults() }
 
-/** The remembered settings a dialog opens on. */
+/** The remembered game a picker opens on. */
 @Composable
-fun rememberMatchDefaults(): MatchDefaults = LocalMatchDefaults.current
+fun rememberGameDefaults(): GameDefaults = LocalGameDefaults.current

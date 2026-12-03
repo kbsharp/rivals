@@ -3,7 +3,6 @@ package com.kevinbevan.rivals.domain
 /** Firestore collection and field names, shared by the write planner and the repositories. */
 object Schema {
     const val SESSIONS = "sessions"
-    const val MATCHES = "matches"
     const val FRAMES = "frames"
     const val PLAYERS = "players"
     const val EMAILS = "emails"
@@ -17,13 +16,11 @@ object Schema {
     const val VENUE = "venue"
     const val CREATED_BY = "createdBy"
     const val SCORER_ID = "scorerId"
-    const val MATCH_WINS = "matchWins"
     const val RIVALRY_ID = "rivalryId"
     const val NAMES = "names"
 
     const val NUMBER = "number"
     const val GAME_TYPE = "gameType"
-    const val RACE_TO = "raceTo"
     const val FRAME_WINS = "frameWins"
     const val WINNER_ID = "winnerId"
 
@@ -47,6 +44,5 @@ object Schema {
     const val FROM_NAME = "fromName"
 
     /** Dotted path for [Write.Update]. Firebase uids are alphanumeric, so they're safe path segments. */
-    fun matchWinsOf(uid: String) = "$MATCH_WINS.$uid"
     fun frameWinsOf(uid: String) = "$FRAME_WINS.$uid"
 }

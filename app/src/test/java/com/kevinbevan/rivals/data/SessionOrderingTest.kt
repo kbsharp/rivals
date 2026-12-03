@@ -14,7 +14,6 @@ class SessionOrderingTest {
         status = status,
         startedAt = startedAt?.let(Instant::ofEpochSecond),
         createdBy = "a",
-        matchWins = emptyMap(),
     )
 
     @Test

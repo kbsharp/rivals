@@ -11,7 +11,6 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.kevinbevan.rivals.model.GameType
-import com.kevinbevan.rivals.model.MatchSettings
 import com.kevinbevan.rivals.ui.home.GuestGame
 import com.kevinbevan.rivals.ui.home.GuestSide
 import com.kevinbevan.rivals.ui.home.HomeActions
@@ -44,7 +43,7 @@ class HomeUiTest {
 
     @Test
     fun aQuickGameNeedsNoAccount() {
-        var started: Pair<Pair<String, String>, MatchSettings>? = null
+        var started: Pair<Pair<String, String>, GameType?>? = null
         show(signedOut, HomeActions(onStartQuickGame = { names, settings -> started = names to settings }))
 
         compose.onNodeWithText("Got a rival?").assertIsDisplayed()
@@ -54,7 +53,7 @@ class HomeUiTest {
         compose.onNodeWithText("9-BALL").performClick()
         compose.onNodeWithText("Start").performClick()
 
-        assertEquals(("Tom" to "Sam") to MatchSettings(GameType.NINE_BALL, raceTo = 5), started)
+        assertEquals(("Tom" to "Sam") to GameType.NINE_BALL, started)
     }
 
     @Test

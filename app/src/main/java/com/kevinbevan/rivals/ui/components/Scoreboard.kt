@@ -17,14 +17,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.geometry.Size
@@ -134,40 +132,6 @@ private fun HeadToHeadSide(
     }
 }
 
-/** Race pips: filled in the player's colour for frames won, a `hairline` ring for the rest. */
-@Composable
-fun Pips(
-    won: Int,
-    raceTo: Int?,
-    color: Color,
-    modifier: Modifier = Modifier,
-    dotSize: Dp = 14.dp,
-) {
-    if (raceTo == null || raceTo <= 0) return
-    val ring = Rivals.colors.hairline
-    Row(
-        modifier = modifier.clearAndSetSemantics {},
-        horizontalArrangement = Arrangement.spacedBy(Space.s8),
-    ) {
-        repeat(raceTo) { index ->
-            if (index < won) {
-                Box(Modifier.size(dotSize).background(color, CircleShape))
-            } else {
-                Box(
-                    Modifier.size(dotSize).drawBehind {
-                        val stroke = 2.dp.toPx()
-                        drawCircle(
-                            color = ring,
-                            radius = (this.size.minDimension - stroke) / 2,
-                            style = Stroke(width = stroke),
-                        )
-                    },
-                )
-            }
-        }
-    }
-}
-
 /**
  * Recent form as a colour bar: one segment per result, in the winner's colour, `hairline` for a
  * draw. It reads as texture until you look at it, which is what it is for.
@@ -270,7 +234,7 @@ fun WinRing(
     Box(
         modifier = modifier.size(size).semantics {
             contentDescription =
-                if (total == 0) "No matches played yet" else "You win $percent percent of matches"
+                if (total == 0) "No sessions played yet" else "You win $percent percent of sessions"
         },
         contentAlignment = Alignment.Center,
     ) {

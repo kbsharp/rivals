@@ -1,13 +1,10 @@
 package com.kevinbevan.rivals.domain
 
+import com.kevinbevan.rivals.data.frameFrom
 import com.kevinbevan.rivals.domain.DocPath.FrameDoc
-import com.kevinbevan.rivals.domain.DocPath.MatchDoc
 import com.kevinbevan.rivals.domain.DocPath.SessionDoc
 import com.kevinbevan.rivals.model.FrameEvent
 import com.kevinbevan.rivals.model.GameType
-import com.kevinbevan.rivals.model.Match
-import com.kevinbevan.rivals.model.MatchSettings
-import com.kevinbevan.rivals.model.MatchWithFrames
 import com.kevinbevan.rivals.model.Session
 import com.kevinbevan.rivals.model.Status
 import org.junit.Assert.assertEquals
@@ -21,8 +18,6 @@ import org.junit.Test
 class ScoreRulesTest {
     private val a = "uidA"
     private val b = "uidB"
-    private val race3 = MatchSettings(GameType.NINE_BALL, raceTo = 3)
-    private val open = MatchSettings(GameType.NINE_BALL, raceTo = null)
 
     private lateinit var store: FakeStore
     private lateinit var rules: ScoreRules
@@ -37,64 +32,56 @@ class ScoreRulesTest {
 
     // Helpers that play the app's part: read current state, plan, commit.
 
-    private fun start(settings: MatchSettings = race3, venue: String? = null): String {
-        val outcome = rules.startSession(listOf(a, b), createdBy = a, settings, venue)
+    private fun start(gameType: GameType? = GameType.NINE_BALL, venue: String? = null): String {
+        val outcome = rules.startSession(listOf(a, b), createdBy = a, gameType, venue)
         store.apply(outcome.plan)
         return outcome.sessionId
     }
 
-    private fun win(sessionId: String, winner: String, breaker: String? = null): RecordOutcome {
-        val outcome = rules.recordFrame(
-            store.session(sessionId), store.activeMatch(sessionId)!!, winner, recordedBy = a, breaker,
-        )
-        store.apply(outcome.plan)
-        return outcome
-    }
+    private fun win(sessionId: String, winner: String, breaker: String? = null): WritePlan =
+        rules.recordFrame(store.session(sessionId), winner, recordedBy = a, breaker).also(store::apply)
 
     private fun undo(sessionId: String): Boolean {
-        val (latest, previous) = store.latestTwo(sessionId)
-        val plan = rules.undoLastFrame(store.session(sessionId), latest, previous) ?: return false
+        val plan = rules.undoLastFrame(store.session(sessionId), store.lastFrame(sessionId)) ?: return false
         store.apply(plan)
         return true
     }
 
-    private fun score(sessionId: String) = store.activeMatch(sessionId)!!.frameWins
+    private fun end(sessionId: String, endedBy: String? = null) =
+        store.apply(rules.endSession(store.session(sessionId), endedBy))
+
+    private fun score(sessionId: String) = store.session(sessionId).frameWins
 
     // startSession
 
     @Test
-    fun startSessionCreatesActiveSessionAndFirstMatch() {
+    fun startSessionCreatesAnActiveSessionAtZero() {
         val id = start(venue = "  The Crown  ")
         val session = store.session(id)
         assertEquals(Status.ACTIVE, session.status)
-        assertEquals(mapOf(a to 0, b to 0), session.matchWins)
+        assertEquals(mapOf(a to 0, b to 0), session.frameWins)
+        assertEquals(GameType.NINE_BALL, session.gameType)
         assertEquals("The Crown", session.venue)
+        assertNull(session.winnerId)
         assertEquals(FakeStore.TIMESTAMP, store.docs.getValue(SessionDoc(id))[Schema.STARTED_AT])
-
-        val match = store.matches(id).single()
-        assertEquals(1, match.number)
-        assertEquals(race3, match.settings)
-        assertEquals(Status.ACTIVE, match.status)
-        assertEquals(mapOf(a to 0, b to 0), match.frameWins)
+        assertEquals(listOf(SessionDoc(id)), store.docs.keys.toList())
     }
 
     @Test
-    fun matchesAndFramesCarryThePlayersForStatsQueries() {
-        val id = start()
-        win(id, a)
-        store.docs.filterKeys { it is MatchDoc || it is FrameDoc }.values.forEach {
-            assertEquals(listOf(a, b), it[Schema.PLAYER_IDS])
-        }
+    fun aSessionNeedntNameAGame() {
+        val id = start(gameType = null)
+        assertNull(store.session(id).gameType)
+        assertFalse(Schema.GAME_TYPE in store.docs.getValue(SessionDoc(id)))
     }
 
     @Test
     fun aRivalsSessionRecordsItsRivalryAndAGuestGameItsNames() {
-        val rivals = rules.startSession(listOf(a, b), a, race3, rivalryId = "a_b")
+        val rivals = rules.startSession(listOf(a, b), a, null, rivalryId = "a_b")
         store.apply(rivals.plan)
         assertEquals("a_b", store.session(rivals.sessionId).rivalryId)
         assertTrue(store.session(rivals.sessionId).names.isEmpty())
 
-        val guest = rules.startSession(listOf(a, b), a, race3, names = mapOf(a to "Tom", b to "Sam"))
+        val guest = rules.startSession(listOf(a, b), a, null, names = mapOf(a to "Tom", b to "Sam"))
         store.apply(guest.plan)
         assertEquals(null, store.session(guest.sessionId).rivalryId)
         assertEquals(mapOf(a to "Tom", b to "Sam"), store.session(guest.sessionId).names)
@@ -108,104 +95,46 @@ class ScoreRulesTest {
 
     @Test
     fun startSessionRejectsBadPlayers() {
-        assertThrows(IllegalArgumentException::class.java) { rules.startSession(listOf(a, a), a, race3) }
-        assertThrows(IllegalArgumentException::class.java) { rules.startSession(listOf(a), a, race3) }
-        assertThrows(IllegalArgumentException::class.java) { rules.startSession(listOf(a, b), "c", race3) }
-    }
-
-    @Test
-    fun raceToMustBePositive() {
-        assertThrows(IllegalArgumentException::class.java) { MatchSettings(GameType.TEN_BALL, 0) }
+        assertThrows(IllegalArgumentException::class.java) { rules.startSession(listOf(a, a), a, null) }
+        assertThrows(IllegalArgumentException::class.java) { rules.startSession(listOf(a), a, null) }
+        assertThrows(IllegalArgumentException::class.java) { rules.startSession(listOf(a, b), "c", null) }
     }
 
     // recordFrame
 
     @Test
-    fun recordingAFrameWritesTheFrameAndIncrementsTheMatch() {
+    fun recordingARackWritesTheFrameAndIncrementsTheSession() {
         val id = start()
-        val outcome = win(id, a, breaker = b)
-
-        assertFalse(outcome.matchEnded)
-        assertNull(outcome.matchWinnerId)
-        assertNull(outcome.nextMatchId)
-        assertEquals(2, outcome.plan.size)
-        val update = outcome.plan[1] as Write.Update
-        assertEquals(mapOf("frameWins.uidA" to FieldOp.Increment(1)), update.fields)
-
-        assertEquals(mapOf(a to 1, b to 0), score(id))
-        val frame = store.frames(id, store.activeMatch(id)!!.id).single()
+        val plan = win(id, b, breaker = a)
+        val frame = store.frames(id).single()
         assertEquals(1, frame.number)
-        assertEquals(a, frame.winnerId)
-        assertEquals(b, frame.breakerId)
+        assertEquals(b, frame.winnerId)
+        assertEquals(a, frame.breakerId)
         assertEquals(a, frame.recordedBy)
+        assertEquals(listOf(a, b), store.docs.getValue(FrameDoc(id, frame.id))[Schema.PLAYER_IDS])
+        assertEquals(mapOf(a to 0, b to 1), score(id))
+        assertEquals(Write.Update(SessionDoc(id), mapOf("frameWins.$b" to FieldOp.Increment(1))), plan[1])
     }
 
     @Test
-    fun framesAreNumberedInOrder() {
+    fun racksAreNumberedInOrderAndTheSessionNeverEndsOnItsOwn() {
         val id = start()
-        win(id, a); win(id, b); win(id, b)
-        val matchId = store.activeMatch(id)!!.id
-        assertEquals(listOf(1, 2, 3), store.frames(id, matchId).map { it.number })
-        assertEquals(listOf(a, b, b), store.frames(id, matchId).map { it.winnerId })
+        repeat(12) { win(id, if (it % 3 == 0) b else a) }
+        assertEquals((1..12).toList(), store.frames(id).map { it.number })
+        assertEquals(mapOf(a to 8, b to 4), score(id))
+        assertEquals(Status.ACTIVE, store.session(id).status)
     }
 
     @Test
-    fun hittingTheRaceOnTheLastFrameEndsTheMatchAndStartsTheNext() {
-        val id = start()
-        win(id, a); win(id, b); win(id, a); win(id, b)
-        assertEquals(mapOf(a to 2, b to 2), score(id))
-
-        val outcome = win(id, b)
-        assertTrue(outcome.matchEnded)
-        assertEquals(b, outcome.matchWinnerId)
-
-        val (first, second) = store.matches(id)
-        assertEquals(Status.ENDED, first.status)
-        assertEquals(b, first.winnerId)
-        assertEquals(mapOf(a to 2, b to 3), first.frameWins)
-        assertEquals(FakeStore.TIMESTAMP, store.docs.getValue(MatchDoc(id, first.id))[Schema.ENDED_AT])
-
-        assertEquals(outcome.nextMatchId, second.id)
-        assertEquals(2, second.number)
-        assertEquals(race3, second.settings)
-        assertEquals(Status.ACTIVE, second.status)
-        assertEquals(mapOf(a to 0, b to 0), second.frameWins)
-
-        assertEquals(mapOf(a to 0, b to 1), store.session(id).matchWins)
-    }
-
-    @Test
-    fun raceToOneEndsOnEveryFrame() {
-        val id = start(MatchSettings(GameType.TEN_BALL, raceTo = 1))
-        assertTrue(win(id, a).matchEnded)
-        assertTrue(win(id, a).matchEnded)
-        assertTrue(win(id, b).matchEnded)
-        assertEquals(mapOf(a to 2, b to 1), store.session(id).matchWins)
-        assertEquals(4, store.matches(id).size)
-    }
-
-    @Test
-    fun openEndedMatchNeverEndsOnItsOwn() {
-        val id = start(open)
-        repeat(50) { assertFalse(win(id, a).matchEnded) }
-        assertEquals(mapOf(a to 50, b to 0), score(id))
-        assertEquals(1, store.matches(id).size)
-    }
-
-    @Test
-    fun recordingRejectsStrangersAndEndedMatches() {
+    fun recordingRejectsStrangersAndEndedSessions() {
         val id = start()
         val session = store.session(id)
-        val match = store.activeMatch(id)!!
-        assertThrows(IllegalArgumentException::class.java) { rules.recordFrame(session, match, "c", a) }
-        assertThrows(IllegalArgumentException::class.java) { rules.recordFrame(session, match, a, "c") }
-        assertThrows(IllegalArgumentException::class.java) { rules.recordFrame(session, match, a, a, "c") }
-        assertThrows(IllegalStateException::class.java) {
-            rules.recordFrame(session, match.copy(status = Status.ENDED), a, a)
-        }
-        assertThrows(IllegalStateException::class.java) {
-            rules.recordFrame(session.copy(status = Status.ENDED), match, a, a)
-        }
+        assertThrows(IllegalArgumentException::class.java) { rules.recordFrame(session, "c", a) }
+        assertThrows(IllegalArgumentException::class.java) { rules.recordFrame(session, a, "c") }
+        assertThrows(IllegalArgumentException::class.java) { rules.recordFrame(session, a, a, breakerId = "c") }
+        win(id, a)
+        end(id)
+        assertThrows(IllegalStateException::class.java) { rules.recordFrame(store.session(id), a, a) }
     }
 
     // undoLastFrame
@@ -213,160 +142,137 @@ class ScoreRulesTest {
     @Test
     fun undoWithNothingRecordedDoesNothing() {
         val id = start()
-        val before = store.docs.toMap()
+        val before = store.docs
         assertFalse(undo(id))
-        assertEquals(before, store.docs.toMap())
+        assertEquals(before, store.docs)
     }
 
     @Test
-    fun undoRemovesTheLastFrameOnly() {
+    fun undoRemovesTheLastRackOnly() {
         val id = start()
-        win(id, a); win(id, b)
+        win(id, a)
+        win(id, b)
         assertTrue(undo(id))
+        assertEquals(listOf(a), store.frames(id).map { it.winnerId })
         assertEquals(mapOf(a to 1, b to 0), score(id))
-        val frames = store.frames(id, store.activeMatch(id)!!.id)
-        assertEquals(listOf(a), frames.map { it.winnerId })
     }
 
     @Test
-    fun undoAcrossAMatchBoundaryRestoresTheExactPreviousState() {
+    fun undoingEveryRackReturnsToTheStart() {
         val id = start()
-        win(id, a); win(id, a)
-        val beforeWinningFrame = deepCopy(store.docs)
-
-        win(id, a) // ends match 1 and starts match 2
-        assertEquals(2, store.matches(id).size)
-
-        assertTrue(undo(id))
-        assertEquals(beforeWinningFrame, store.docs)
-
-        val match = store.activeMatch(id)!!
-        assertEquals(1, match.number)
-        assertNull(match.winnerId)
-        assertEquals(mapOf(a to 0, b to 0), store.session(id).matchWins)
-    }
-
-    @Test
-    fun repeatedUndoWalksBackThroughSeveralMatches() {
-        val id = start(MatchSettings(GameType.NINE_BALL, raceTo = 2))
-        val snapshots = mutableListOf(deepCopy(store.docs))
-        for (w in listOf(a, b, b, a, a, b, a)) {
-            win(id, w)
-            snapshots += deepCopy(store.docs)
-        }
-        assertEquals(mapOf(a to 1, b to 1), store.session(id).matchWins)
-
-        // Undo one frame at a time and land on each earlier state in turn.
-        for (expected in snapshots.dropLast(1).reversed()) {
-            assertTrue(undo(id))
-            assertEquals(expected, store.docs)
-        }
+        val fresh = store.docs
+        repeat(5) { win(id, if (it % 2 == 0) a else b) }
+        repeat(5) { assertTrue(undo(id)) }
         assertFalse(undo(id))
-    }
-
-    @Test
-    fun undoAfterUndoingIntoAPreviousMatchKeepsGoing() {
-        val id = start(MatchSettings(GameType.NINE_BALL, raceTo = 1))
-        win(id, a) // match 1 -> a, match 2 starts
-        win(id, b) // match 2 -> b, match 3 starts
-        assertTrue(undo(id)) // back into match 2
-        assertTrue(undo(id)) // match 2 now empty and deleted; back into match 1
-        assertEquals(1, store.matches(id).size)
-        assertEquals(mapOf(a to 0, b to 0), score(id))
-        assertEquals(mapOf(a to 0, b to 0), store.session(id).matchWins)
-    }
-
-    @Test
-    fun undoReopensAMatchThatWasEndedByHand() {
-        val id = start(open)
-        win(id, a); win(id, a); win(id, b)
-        store.apply(rules.endMatch(store.session(id), store.activeMatch(id)!!).plan)
-        assertEquals(mapOf(a to 1, b to 0), store.session(id).matchWins)
-        assertNull(store.activeMatch(id))
-
-        assertTrue(undo(id))
-        val match = store.activeMatch(id)!!
-        assertEquals(mapOf(a to 2, b to 0), match.frameWins)
-        assertNull(match.winnerId)
-        assertEquals(mapOf(a to 0, b to 0), store.session(id).matchWins)
+        assertEquals(fresh, store.docs)
     }
 
     @Test
     fun undoInAnEndedSessionIsRejected() {
         val id = start()
         win(id, a)
-        val (latest, previous) = store.latestTwo(id)
-        val ended = store.session(id).copy(status = Status.ENDED)
-        assertThrows(IllegalStateException::class.java) { rules.undoLastFrame(ended, latest, previous) }
-    }
-
-    // endMatch / startMatch
-
-    @Test
-    fun endingAnOpenEndedMatchGivesItToTheLeader() {
-        val id = start(open)
-        win(id, b); win(id, a); win(id, b)
-        val outcome = rules.endMatch(store.session(id), store.activeMatch(id)!!, next = race3)
-        store.apply(outcome.plan)
-
-        assertEquals(b, outcome.winnerId)
-        val (first, second) = store.matches(id)
-        assertEquals(Status.ENDED, first.status)
-        assertEquals(b, first.winnerId)
-        assertEquals(outcome.nextMatchId, second.id)
-        assertEquals(race3, second.settings)
-        assertEquals(mapOf(a to 0, b to 1), store.session(id).matchWins)
-    }
-
-    @Test
-    fun endingALevelOrAbandonedMatchHasNoWinner() {
-        val level = start(open)
-        win(level, a); win(level, b)
-        val levelOutcome = rules.endMatch(store.session(level), store.activeMatch(level)!!)
-        store.apply(levelOutcome.plan)
-        assertNull(levelOutcome.winnerId)
-        assertEquals(mapOf(a to 0, b to 0), store.session(level).matchWins)
-
-        val abandoned = start(race3)
-        win(abandoned, a); win(abandoned, a)
-        val abandonedOutcome = rules.endMatch(store.session(abandoned), store.activeMatch(abandoned)!!)
-        store.apply(abandonedOutcome.plan)
-        assertNull(abandonedOutcome.winnerId)
-        assertEquals(mapOf(a to 0, b to 0), store.session(abandoned).matchWins)
-        assertFalse(Schema.WINNER_ID in store.docs.getValue(MatchDoc(abandoned, store.matches(abandoned)[0].id)))
-    }
-
-    @Test
-    fun manualWinnerRules() {
-        fun m(raceTo: Int?, wa: Int, wb: Int) =
-            Match("m", 1, MatchSettings(GameType.TEN_BALL, raceTo), Status.ACTIVE, mapOf(a to wa, b to wb))
-        assertEquals(a, ScoreRules.manualWinner(m(null, 3, 1)))
-        assertEquals(b, ScoreRules.manualWinner(m(null, 0, 1)))
-        assertNull(ScoreRules.manualWinner(m(null, 2, 2)))
-        assertNull(ScoreRules.manualWinner(m(null, 0, 0)))
-        assertNull(ScoreRules.manualWinner(m(5, 4, 0)))
-    }
-
-    @Test
-    fun startMatchAfterAHandEndedMatch() {
-        val id = start(open)
-        win(id, a)
-        store.apply(rules.endMatch(store.session(id), store.activeMatch(id)!!).plan)
-
-        val (plan, matchId) = rules.startMatch(store.session(id), store.matches(id).last(), race3)
-        store.apply(plan)
-        val match = store.activeMatch(id)!!
-        assertEquals(matchId, match.id)
-        assertEquals(2, match.number)
-        assertEquals(race3, match.settings)
-    }
-
-    @Test
-    fun startMatchRefusesWhileOneIsRunning() {
-        val id = start()
+        end(id)
         assertThrows(IllegalStateException::class.java) {
-            rules.startMatch(store.session(id), store.activeMatch(id), race3)
+            rules.undoLastFrame(store.session(id), store.lastFrame(id))
         }
+    }
+
+    // Tags
+
+    @Test
+    fun theLastRackCanBeTaggedAndUntagged() {
+        val id = start()
+        win(id, a)
+        val frame = store.lastFrame(id)!!
+        store.apply(rules.setFrameEvents(store.session(id), frame, setOf(FrameEvent.BREAK_AND_RUN)))
+        assertEquals(setOf(FrameEvent.BREAK_AND_RUN), store.lastFrame(id)!!.events)
+        store.apply(rules.setFrameEvents(store.session(id), frame, emptySet()))
+        assertEquals(emptySet<FrameEvent>(), store.lastFrame(id)!!.events)
+    }
+
+    @Test
+    fun eventsAreStoredInAStableOrderAndUnknownOnesAreDropped() {
+        val id = start()
+        win(id, a)
+        val frame = store.lastFrame(id)!!
+        val plan = rules.setFrameEvents(store.session(id), frame, setOf(FrameEvent.GOLDEN_BREAK, FrameEvent.BREAK_AND_RUN))
+        assertEquals(listOf("break-and-run", "golden-break"), (plan.single() as Write.Update).fields[Schema.EVENTS])
+        val read = frameFrom("f", mapOf(Schema.EVENTS to listOf("golden-break", "trick-shot")))
+        assertEquals(setOf(FrameEvent.GOLDEN_BREAK), read.events)
+    }
+
+    @Test
+    fun racksInAnEndedSessionCantBeTagged() {
+        val id = start()
+        win(id, a)
+        val frame = store.lastFrame(id)!!
+        end(id)
+        assertThrows(IllegalStateException::class.java) {
+            rules.setFrameEvents(store.session(id), frame, setOf(FrameEvent.BREAK_AND_RUN))
+        }
+    }
+
+    // setGameType
+
+    @Test
+    fun theGameCanBeChangedOrClearedMidSession() {
+        val id = start(gameType = null)
+        win(id, a)
+        store.apply(rules.setGameType(store.session(id), GameType.TEN_BALL))
+        assertEquals(GameType.TEN_BALL, store.session(id).gameType)
+        store.apply(rules.setGameType(store.session(id), null))
+        assertNull(store.session(id).gameType)
+        assertFalse(Schema.GAME_TYPE in store.docs.getValue(SessionDoc(id)))
+        assertEquals(mapOf(a to 1, b to 0), score(id))
+    }
+
+    // endSession
+
+    @Test
+    fun endingASessionGivesItToTheLeader() {
+        val id = start()
+        win(id, a)
+        win(id, b)
+        win(id, b)
+        end(id)
+        val session = store.session(id)
+        assertEquals(Status.ENDED, session.status)
+        assertEquals(b, session.winnerId)
+        assertEquals(FakeStore.TIMESTAMP, store.docs.getValue(SessionDoc(id))[Schema.ENDED_AT])
+    }
+
+    @Test
+    fun aTiedSessionHasNoWinner() {
+        val id = start()
+        win(id, a)
+        win(id, b)
+        end(id)
+        assertEquals(Status.ENDED, store.session(id).status)
+        assertNull(store.session(id).winnerId)
+    }
+
+    @Test
+    fun endingASessionWithNothingPlayedDeletesIt() {
+        val id = start()
+        end(id)
+        assertTrue(store.docs.isEmpty())
+    }
+
+    @Test
+    fun endingASessionAfterAnUndoneRackDeletesIt() {
+        val id = start()
+        win(id, a)
+        undo(id)
+        end(id)
+        assertTrue(store.docs.isEmpty())
+    }
+
+    @Test
+    fun endingASessionTwiceIsRejected() {
+        val id = start()
+        win(id, a)
+        end(id)
+        assertThrows(IllegalStateException::class.java) { rules.endSession(store.session(id)) }
     }
 
     // Scoring
@@ -375,187 +281,64 @@ class ScoreRulesTest {
     fun theStarterScoresUntilTheOtherPlayerTakesOver() {
         val id = start()
         assertEquals(a, store.session(id).scorerId)
+        assertFalse(Schema.SCORER_ID in store.docs.getValue(SessionDoc(id)))
         store.apply(rules.takeOverScoring(store.session(id), b))
         assertEquals(b, store.session(id).scorerId)
-        assertThrows(IllegalArgumentException::class.java) { rules.takeOverScoring(store.session(id), "stranger") }
+        assertThrows(IllegalArgumentException::class.java) { rules.takeOverScoring(store.session(id), "c") }
     }
 
     @Test
     fun endingASessionFromTheWatchingPhoneTakesOverScoring() {
         val id = start()
         win(id, a)
-        store.apply(rules.endSession(store.session(id), store.matches(id), endedBy = b))
-        assertEquals(Status.ENDED, store.session(id).status)
+        end(id, endedBy = b)
         assertEquals(b, store.session(id).scorerId)
-    }
-
-    // endSession
-
-    @Test
-    fun endingASessionDropsTheEmptyFollowOnMatch() {
-        val id = start(MatchSettings(GameType.NINE_BALL, raceTo = 1))
-        win(id, a)
-        store.apply(rules.endSession(store.session(id), store.matches(id)))
-
-        val session = store.session(id)
-        assertEquals(Status.ENDED, session.status)
-        assertEquals(FakeStore.TIMESTAMP, store.docs.getValue(SessionDoc(id))[Schema.ENDED_AT])
-        assertEquals(1, store.matches(id).size)
-        assertEquals(mapOf(a to 1, b to 0), session.matchWins)
-    }
-
-    @Test
-    fun endingASessionEndsAMatchInProgress() {
-        val id = start(open)
-        win(id, b)
-        store.apply(rules.endSession(store.session(id), store.matches(id)))
-        val match = store.matches(id).single()
-        assertEquals(Status.ENDED, match.status)
-        assertEquals(b, match.winnerId)
-        assertEquals(mapOf(a to 0, b to 1), store.session(id).matchWins)
-    }
-
-    @Test
-    fun endingASessionTwiceIsRejected() {
-        val id = start()
-        win(id, a)
-        store.apply(rules.endSession(store.session(id), store.matches(id)))
-        assertThrows(IllegalStateException::class.java) { rules.endSession(store.session(id), store.matches(id)) }
-    }
-
-    // changeSettings
-
-    @Test
-    fun theRaceWinningFrameCanBeTaggedAfterTheNextMatchStarts() {
-        val id = start(MatchSettings(GameType.NINE_BALL, raceTo = 1))
-        win(id, a)
-        // The session's last frame is in the previous (ended) match; the new one is empty.
-        val (latest, previous) = store.latestTwo(id)
-        assertNull(latest.lastFrame)
-        val frame = previous!!.lastFrame!!
-        store.apply(rules.setFrameEvents(store.session(id), previous.match, frame, setOf(FrameEvent.GOLDEN_BREAK)))
-        assertEquals(setOf(FrameEvent.GOLDEN_BREAK), store.frames(id, previous.match.id).single().events)
-
-        val tagged = store.frames(id, previous.match.id).single()
-        store.apply(rules.setFrameEvents(store.session(id), previous.match, tagged, emptySet()))
-        assertEquals(emptySet<FrameEvent>(), store.frames(id, previous.match.id).single().events)
-    }
-
-    @Test
-    fun eventsAreStoredInAStableOrderAndUnknownOnesAreDropped() {
-        val id = start()
-        win(id, a)
-        val match = store.activeMatch(id)!!
-        val frame = store.frames(id, match.id).single()
-        val plan = rules.setFrameEvents(store.session(id), match, frame, setOf(FrameEvent.GOLDEN_BREAK, FrameEvent.BREAK_AND_RUN))
-        assertEquals(listOf("break-and-run", "golden-break"), (plan.single() as Write.Update).fields[Schema.EVENTS])
-        val read = com.kevinbevan.rivals.data.frameFrom("f", mapOf(Schema.EVENTS to listOf("golden-break", "trick-shot")))
-        assertEquals(setOf(FrameEvent.GOLDEN_BREAK), read.events)
-    }
-
-    @Test
-    fun framesInAnEndedSessionCantBeTagged() {
-        val id = start()
-        win(id, a)
-        val match = store.activeMatch(id)!!
-        val frame = store.frames(id, match.id).single()
-        store.apply(rules.endSession(store.session(id), store.matches(id)))
-        assertThrows(IllegalStateException::class.java) {
-            rules.setFrameEvents(store.session(id), match, frame, setOf(FrameEvent.BREAK_AND_RUN))
-        }
-    }
-
-    @Test
-    fun changeSettingsRewritesAnEmptyMatch() {
-        val id = start()
-        val match = store.activeMatch(id)!!
-        store.apply(rules.changeSettings(store.session(id), match, open))
-        val changed = store.activeMatch(id)!!
-        assertEquals(open, changed.settings)
-        assertEquals(match.number, changed.number)
-        assertEquals(mapOf(a to 0, b to 0), changed.frameWins)
-    }
-
-    @Test
-    fun changeSettingsWorksMidMatchButNeverBelowTheLeader() {
-        val id = start(MatchSettings(GameType.NINE_BALL, raceTo = 5))
-        win(id, a); win(id, a); win(id, a); win(id, b)
-        val match = store.activeMatch(id)!!
-        assertEquals(4, ScoreRules.minRace(match))
-        assertThrows(IllegalStateException::class.java) {
-            rules.changeSettings(store.session(id), match, MatchSettings(GameType.NINE_BALL, raceTo = 3))
-        }
-        store.apply(rules.changeSettings(store.session(id), match, MatchSettings(GameType.TEN_BALL, raceTo = 4)))
-        val changed = store.activeMatch(id)!!
-        assertEquals(MatchSettings(GameType.TEN_BALL, raceTo = 4), changed.settings)
-        assertEquals(mapOf(a to 3, b to 1), changed.frameWins)
-        // Open-ended is always allowed, and the next frame to the new race ends the match.
-        store.apply(rules.changeSettings(store.session(id), changed, open))
-        assertEquals(open, store.activeMatch(id)!!.settings)
-    }
-
-    @Test
-    fun endingASessionWithNothingPlayedDeletesIt() {
-        val id = start()
-        store.apply(rules.endSession(store.session(id), store.matches(id)))
-        assertTrue(store.docs.isEmpty())
-    }
-
-    @Test
-    fun endingASessionAfterAnUndoneFrameDeletesIt() {
-        val id = start()
-        win(id, a)
-        undo(id)
-        store.apply(rules.endSession(store.session(id), store.matches(id)))
-        assertTrue(store.docs.isEmpty())
     }
 
     // deleteSession
 
     @Test
     fun deletingASessionRemovesEveryDocInIt() {
-        val id = start(MatchSettings(GameType.NINE_BALL, raceTo = 2))
-        win(id, a); win(id, b); win(id, a) // match 1 to A, match 2 started
-        win(id, b)
-        store.apply(rules.endSession(store.session(id), store.matches(id)))
-        val matches = store.matches(id).map { MatchWithFrames(it, store.frames(id, it.id)) }
-        assertEquals(4, matches.sumOf { it.frames.size })
-
-        store.apply(rules.deleteSession(store.session(id), matches))
+        val id = start()
+        repeat(4) { win(id, a) }
+        end(id)
+        store.apply(rules.deleteSession(store.session(id), store.frames(id)))
         assertTrue(store.docs.isEmpty())
     }
 
     @Test
     fun deletingASessionThatIsStillRunningIsRejected() {
         val id = start()
-        assertThrows(IllegalStateException::class.java) { rules.deleteSession(store.session(id), emptyList()) }
+        win(id, a)
+        assertThrows(IllegalStateException::class.java) { rules.deleteSession(store.session(id), store.frames(id)) }
     }
 
-    // headToHead
+    // Companions
 
     @Test
-    fun headToHeadSumsEverySession() {
-        fun s(wa: Int, wb: Int, status: Status) =
-            Session("s", listOf(a, b), status, null, createdBy = a, matchWins = mapOf(a to wa, b to wb))
-        val total = ScoreRules.headToHead(
-            listOf(s(3, 1, Status.ENDED), s(0, 2, Status.ENDED), s(1, 1, Status.ACTIVE)),
-        )
-        assertEquals(mapOf(a to 4, b to 4), total)
-        assertEquals(emptyMap<String, Int>(), ScoreRules.headToHead(emptyList()))
+    fun theLeaderIsWhoeverHasMoreRacks() {
+        assertEquals(a, ScoreRules.leader(mapOf(a to 3, b to 1)))
+        assertEquals(b, ScoreRules.leader(mapOf(a to 3, b to 7)))
+        assertNull(ScoreRules.leader(mapOf(a to 2, b to 2)))
+        assertNull(ScoreRules.leader(mapOf(a to 0, b to 0)))
+        assertNull(ScoreRules.leader(emptyMap()))
     }
 
-    // FakeStore sanity: the plan shapes the repository will rely on.
+    @Test
+    fun headToHeadCountsFinishedSessionsWithAWinner() {
+        fun s(winner: String?, status: Status = Status.ENDED) =
+            Session("s", listOf(a, b), status, null, createdBy = a, winnerId = winner)
+        val total = ScoreRules.headToHead(
+            listOf(s(a), s(a), s(b), s(null), s(b, Status.ACTIVE)),
+        )
+        assertEquals(mapOf(a to 2, b to 1), total)
+    }
 
     @Test
     fun plansOnlyUseDottedKeysInUpdates() {
-        val id = start(MatchSettings(GameType.NINE_BALL, raceTo = 1))
-        val outcome = win(id, a)
-        val frameWrite = outcome.plan.first() as Write.Set
-        assertTrue(frameWrite.doc is FrameDoc)
-        assertTrue(outcome.plan.filterIsInstance<Write.Set>().all { w -> w.fields.keys.none { '.' in it } })
+        val id = start()
+        val plan = win(id, a)
+        assertTrue(plan.first().doc is FrameDoc)
+        assertTrue(plan.filterIsInstance<Write.Set>().all { w -> w.fields.keys.none { '.' in it } })
     }
-
-    @Suppress("UNCHECKED_CAST")
-    private fun deepCopy(docs: Docs): Docs =
-        docs.mapValues { (_, d) -> d.mapValues { (_, v) -> if (v is Map<*, *>) v.toMap() else v } }
 }
