@@ -29,6 +29,7 @@ Dark is the design; light is derived from it later.
 | `rival-tint` | `rival` at 16% | Chips on their side. |
 | `live` | `#FFB020` | The live dot, delete and errors. Amber, because red sits too close to the rival's pink. |
 | `roach` | `#C47A35` | Roach mode only (light `#8A4A16`). |
+| `hazard` | `#FFCC1A` | Roach mode's hazard tape, with `hazard-ink` `#0D0B14`. |
 
 Rules that come with it:
 
@@ -200,18 +201,24 @@ between-matches panel. The ≡ sheet holds only the game and End session.
 
 ## Roach mode (2026-12-03)
 
-Kevin plays best from well behind, and Julian knows it. When Kevin trails by 5 racks in a session
-against Julian (or Lara's test account), roach mode wakes: the whole board flashes `roach` twice
-inside a heavy `roach` border, both phones buzz, a big roach dashes across, and then the board dims
-to 12% under a "Roach mode activated" panel (`roach` headline, `roach` outline) that closes by
-itself after about 2.6 s, or on a tap. Kevin sets the trigger (2–15, default 5) from Home's menu;
-it's stored on his profile so both phones agree. Until he takes the lead,
-his half has a pulsing `roach` glow at its edge and roaches run round the screen's edge, one more
-for every rack he claws back (up to 8). Both phones show the same. Taking the lead scatters them,
-with "Roach comeback · Kevin leads 8 – 7". A session he wins from 5 down is a "Roach comeback" in
-its highlights, and Stats counts them. It is the one place the board moves for anything but the
-score, and the one colour outside the palette's two-plus-amber: on purpose, as the app's one joke.
-It's guarded by account in `domain/RoachMode.kt`, not offered to other players.
+Kevin plays best from well behind, and Julian knows it. When Kevin trails by N racks (his setting
+from Home's menu, 2–15, default 5, kept on his profile so both phones agree) in a session against
+Julian (or Lara's test account), roach mode wakes on both phones:
+
+- **Waking (about 3 s):** two quick `hazard` flashes over the board, a buzz with each; then a
+  strip of black-and-yellow hazard tape (`hazard` / `hazard-ink`, tilted 4°, stripes marching)
+  slaps across the middle with "ROACH MODE ACTIVATED · KEVIN IS 5 RACKS DOWN" on a black plate,
+  the board dimmed to 15% beneath it, while a big roach dashes along the top of the tape. It
+  wipes away by itself, or on a tap (which never scores).
+- **While on:** one thin `roach` frame (2dp line, ~10dp glow, 20dp corners) round Kevin's score
+  area only, clear of the centre line and the top and foot lines, with roaches patrolling it,
+  one more for every rack he claws back (up to 8). Never a second border round the board.
+- **Taking the lead:** the roaches scatter and the foot line says "Roach comeback · Kevin leads
+  8 – 7" in `roach` on `roach-tint`.
+
+A session he wins from N down is a "Roach comeback" in its highlights, and Stats counts them. It
+is the one place the board moves for anything but the score, and the only colours outside the
+palette: on purpose, as the app's one joke. It's guarded by account in `domain/RoachMode.kt`.
 
 ## Open design questions
 

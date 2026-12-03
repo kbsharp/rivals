@@ -6,6 +6,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
@@ -225,8 +228,25 @@ class FlowScreenshots(private val theme: String) {
     @Test fun sessionRoachMode() = shoot("session-roach-mode", landscape = true) {
         Board(board(a = 3, b = 8, roach = RoachBoard("a", roaches = 4)))
     }
-    @Test fun sessionRoachPopup() = shoot("session-roach-popup", landscape = true) {
-        SessionContent(board(a = 2, b = 7, roach = RoachBoard("a", roaches = 1)), SessionActions(), showRoachPopup = true)
+    @Test fun sessionRoachBanner() = shoot("session-roach-banner", landscape = true) {
+        SessionContent(board(a = 2, b = 7, roach = RoachBoard("a", roaches = 1)), SessionActions(), showRoachBanner = true)
+    }
+
+    /** Roach mode waking, frame by frame on a held clock: the rack that does it, then the alarm. */
+    @Test fun sessionRoachSequence() {
+        if (!dark) return
+        compose.mainClock.autoAdvance = false
+        var state by mutableStateOf(board(a = 2, b = 6, receipt = FrameReceipt(8, "b", "Julian", false, emptySet())))
+        setContent(landscape = true) { Board(state) }
+        compose.mainClock.advanceTimeBy(500)
+        state = board(a = 2, b = 7, receipt = FrameReceipt(9, "b", "Julian", false, emptySet()))
+            .copy(roach = RoachBoard("a", roaches = 1), roachAlarm = 1)
+        var at = 0L
+        listOf(40L, 160, 330, 600, 1200, 2700, 2950, 3200, 3600).forEach { t ->
+            compose.mainClock.advanceTimeBy(t - at)
+            at = t
+            save("roach-seq-${"%04d".format(t)}", compose.onNodeWithTag(FRAME).captureToImage().asAndroidBitmap())
+        }
     }
     @Test fun sessionRoachModeRival() = shoot("session-roach-mode-rival", landscape = true) {
         // Julian's phone: the roaches are coming for him.

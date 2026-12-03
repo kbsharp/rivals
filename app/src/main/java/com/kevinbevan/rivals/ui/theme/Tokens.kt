@@ -31,6 +31,9 @@ data class RivalsColors(
     /** Roach mode, and nothing else: a dirty cockroach brown. */
     val roach: Color,
     val roachTint: Color,
+    /** Roach mode's hazard tape: warning yellow, and the black of its stripes. */
+    val hazard: Color,
+    val hazardInk: Color,
     /** Text on a [fg]-filled primary button. */
     val onFg: Color,
 ) {
@@ -58,6 +61,8 @@ internal val DarkRivalsColors = RivalsColors(
     liveTint = Color(0x29FFB020),
     roach = Color(0xFFC47A35),
     roachTint = Color(0x33C47A35),
+    hazard = Color(0xFFFFCC1A),
+    hazardInk = Color(0xFF0D0B14),
     onFg = Color(0xFF0D0B14),
 )
 
@@ -81,6 +86,8 @@ internal val LightRivalsColors = RivalsColors(
     liveTint = Color(0x299A5B00),
     roach = Color(0xFF8A4A16),
     roachTint = Color(0x298A4A16),
+    hazard = Color(0xFFFFCC1A),
+    hazardInk = Color(0xFF0D0B14),
     onFg = Color(0xFFF8F7FA),
 )
 

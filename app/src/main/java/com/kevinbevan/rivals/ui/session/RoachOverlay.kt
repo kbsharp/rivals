@@ -9,6 +9,18 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -16,25 +28,34 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import com.kevinbevan.rivals.ui.theme.Motion
 import com.kevinbevan.rivals.ui.theme.Rivals
 import kotlin.math.PI
 import kotlin.math.atan2
@@ -44,10 +65,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Roach mode on the board: a glow around the roach's half and roaches scuttling round the edge
- * of the screen, more of them for every rack clawed back. Waking up ([dashKey] set), a big one
- * dashes across the board; taking the lead, they scatter. Drawn only, never touched, so every
- * tap still lands on the half beneath.
+ * Roach mode on the board: a thin glowing edge round the roach's half, with roaches scuttling
+ * along it, one more for every rack clawed back. Waking up ([dashKey] set), a big one dashes
+ * across the board; taking the lead, they scatter. Drawn only, never touched, so every tap still
+ * lands on the half beneath.
  *
  * The brief's "nothing on the scoreboard moves except the score" is set aside for this, on
  * purpose: it's the one loud thing in the app.
@@ -63,6 +84,7 @@ internal fun RoachOverlay(roach: RoachBoard?, roachOnLeft: Boolean, dashKey: Lon
 
     LaunchedEffect(dashKey) {
         if (dashKey == null) return@LaunchedEffect
+        delay(DashDelayMillis)
         dash.snapTo(0f)
         dash.animateTo(1f, tween(DashMillis, easing = LinearEasing))
     }
@@ -105,9 +127,9 @@ private fun RoachField(
         label = "lap",
     )
     val pulse by loop.animateFloat(
-        initialValue = 0.6f,
+        initialValue = 0.65f,
         targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(1100, easing = LinearEasing), RepeatMode.Reverse),
+        animationSpec = infiniteRepeatable(tween(1400, easing = LinearEasing), RepeatMode.Reverse),
         label = "pulse",
     )
     val color = Rivals.colors.roach
@@ -116,19 +138,19 @@ private fun RoachField(
     val measure = remember { PathMeasure() }
 
     Canvas(modifier.testTag("roach-mode")) {
-        // The glow: a bright edge round the roach's half, fading inward.
-        val left = if (roachOnLeft) 0f else size.width / 2
-        drawGlow(color, left, left + size.width / 2, glow * pulse, reach = 36.dp.toPx(), line = 2.dp.toPx())
+        // A frame round the roach's score, clear of the centre line and the top and foot lines:
+        // a crisp line with a short glow inside it, and the roaches patrolling it.
+        val m = FrameMargin.toPx()
+        val frame = if (roachOnLeft) Rect(m, m, size.width / 2 - m, size.height - m)
+            else Rect(size.width / 2 + m, m, size.width - m, size.height - m)
+        val corner = FrameCorner.toPx()
+        drawFrameGlow(color, frame, corner, glow * pulse)
 
-        // The track: hugging the screen's edge.
-        val edge = 10.dp.toPx()
-        val track = Path().apply {
-            addRoundRect(RoundRect(edge, edge, size.width - edge, size.height - edge, CornerRadius(28.dp.toPx())))
-        }
+        val track = Path().apply { addRoundRect(RoundRect(frame, CornerRadius(corner))) }
         measure.setPath(track, false)
         val lap = measure.length
-        val length = 30.dp.toPx()
-        val centre = Offset(size.width / 2, size.height / 2)
+        val length = 26.dp.toPx()
+        val centre = frame.center
         val flee = max(size.width, size.height) * 0.7f
         repeat(roaches) { i ->
             // Each one a little faster or slower than the next, so they bunch and spread.
@@ -139,21 +161,20 @@ private fun RoachField(
             val wiggle = sin((t * LegBeats + i * 0.37f) * 2 * PI).toFloat()
             if (scatter > 0f) {
                 val away = (at - centre).let { it / max(it.getDistance(), 1f) }
-                val pos = at + away * (flee * scatter)
-                drawRoach(pos, degrees(away), length, wiggle, shell, dark, alpha = 1f - scatter)
+                drawRoach(at + away * (flee * scatter), degrees(away), length, wiggle, shell, dark, alpha = 1f - scatter)
             } else {
                 // A small sideways wobble, like they can't quite run straight.
                 val normal = Offset(-tangent.y, tangent.x)
-                val wobble = sin((t * 40 + i) * 2 * PI).toFloat() * 3.dp.toPx()
+                val wobble = sin((t * 40 + i) * 2 * PI).toFloat() * 2.dp.toPx()
                 drawRoach(at + normal * wobble, degrees(tangent), length, wiggle, shell, dark)
             }
         }
 
-        // Waking up: a big one dashes across, from the roach's side toward the rival's.
+        // Waking up: a big one dashes along the hazard tape, from the roach's side.
         if (dash != null) {
-            val big = 72.dp.toPx()
+            val big = 64.dp.toPx()
             val x = -big + (size.width + 2 * big) * dash
-            val y = size.height * 0.5f + sin(dash * 6 * PI).toFloat() * 10.dp.toPx()
+            val y = size.height / 2 - BannerHeight.toPx() / 2 - 22.dp.toPx() + sin(dash * 6 * PI).toFloat() * 4.dp.toPx()
             val pos = if (roachOnLeft) Offset(x, y) else Offset(size.width - x, y)
             val wiggle = sin(dash * 30 * PI).toFloat()
             drawRoach(pos, if (roachOnLeft) 0f else 180f, big, wiggle, shell, dark)
@@ -161,50 +182,123 @@ private fun RoachField(
     }
 }
 
-/** A bright [line] at the edge of the band from [left] to [right], fading inward over [reach]. */
-private fun DrawScope.drawGlow(color: Color, left: Float, right: Float, alpha: Float, reach: Float, line: Float) {
-    val bottom = size.height
-    val lit = color.copy(alpha = alpha * 0.5f)
-    val clear = color.copy(alpha = 0f)
-    drawRect(Brush.horizontalGradient(listOf(lit, clear), left, left + reach), Offset(left, 0f), Size(reach, bottom))
-    drawRect(Brush.horizontalGradient(listOf(clear, lit), right - reach, right), Offset(right - reach, 0f), Size(reach, bottom))
-    drawRect(Brush.verticalGradient(listOf(lit, clear), 0f, reach), Offset(left, 0f), Size(right - left, reach))
-    drawRect(Brush.verticalGradient(listOf(clear, lit), bottom - reach, bottom), Offset(left, bottom - reach), Size(right - left, reach))
-    drawRect(
-        color.copy(alpha = (alpha * 0.9f).coerceAtMost(1f)),
-        Offset(left + line / 2, line / 2),
-        Size(right - left - line, bottom - line),
-        style = Stroke(line),
-    )
+/** A 2dp rounded line round [frame], with a short glow (about 10dp) either side of it. */
+private fun DrawScope.drawFrameGlow(color: Color, frame: Rect, corner: Float, alpha: Float) {
+    val step = 2.dp.toPx()
+    for (i in GlowSteps downTo 1) {
+        val spread = i * step
+        val a = alpha * 0.16f * (1f - i / (GlowSteps + 1f))
+        drawRoundRect(
+            color.copy(alpha = a),
+            Offset(frame.left - spread / 2, frame.top - spread / 2),
+            Size(frame.width + spread, frame.height + spread),
+            CornerRadius(corner + spread / 2),
+            style = Stroke(spread * 2),
+        )
+    }
+    drawRoundRect(color.copy(alpha = alpha), frame.topLeft, frame.size, CornerRadius(corner), style = Stroke(step))
 }
 
 /**
- * Roach mode waking up: the whole board flashes roach-brown twice and a heavy border lights
- * round all of it, holding while the pop-up shows, then easing back to the roach's half. The
- * phone buzzes with each flash. Plays once, from the moment it's composed.
+ * Roach mode waking up: two quick hazard-yellow flashes over the whole board (each with a buzz),
+ * then a strip of black-and-yellow hazard tape slaps across the middle, tilted, its stripes
+ * marching, with [title] and [detail] on a black plate. While [showing] it stays; then it wipes
+ * away the way it came.
  */
 @Composable
-internal fun RoachFlash(holdMillis: Long, modifier: Modifier = Modifier) {
+internal fun RoachBanner(showing: Boolean, title: String, detail: String, roachOnLeft: Boolean, modifier: Modifier = Modifier) {
     val haptics = LocalHapticFeedback.current
     val flash = remember { Animatable(0f) }
-    val border = remember { Animatable(0f) }
+    val enter = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
         launch {
-            border.animateTo(1f, tween(120))
-            delay(holdMillis)
-            border.animateTo(0f, tween(BorderFadeMillis))
+            repeat(2) {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                flash.animateTo(0.3f, tween(60))
+                flash.animateTo(0f, tween(160))
+            }
         }
-        repeat(FlashCount) {
-            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-            flash.animateTo(0.55f, tween(110))
-            flash.animateTo(0f, tween(230))
+        delay(120)
+        enter.animateTo(1f, tween(EnterMillis, easing = Motion.easing))
+    }
+    LaunchedEffect(showing) {
+        if (!showing && enter.value > 0f) enter.animateTo(0f, tween(ExitMillis, easing = FastOutLinearInEasing))
+    }
+    val march by rememberInfiniteTransition(label = "tape").animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(MarchMillis, easing = LinearEasing)),
+        label = "march",
+    )
+    val hazard = Rivals.colors.hazard
+    val ink = Rivals.colors.hazardInk
+
+    BoxWithConstraints(modifier.testTag("roach-banner")) {
+        Canvas(Modifier.fillMaxSize()) { if (flash.value > 0f) drawRect(hazard.copy(alpha = flash.value)) }
+        if (enter.value > 0f) {
+            Box(
+                Modifier
+                    .align(Alignment.Center)
+                    // Wider than the board, so the tilted ends run off both sides.
+                    .wrapContentWidth(unbounded = true)
+                    .width(maxWidth * 1.25f)
+                    .height(BannerHeight)
+                    .graphicsLayer {
+                        rotationZ = -BannerTilt
+                        scaleX = enter.value
+                        transformOrigin = TransformOrigin(if (roachOnLeft) 0f else 1f, 0.5f)
+                    }
+                    .drawBehind { drawHazardTape(hazard, ink, march) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(
+                    Modifier
+                        .background(ink, RoundedCornerShape(6.dp))
+                        .padding(horizontal = 20.dp, vertical = 7.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(1.dp),
+                ) {
+                    Text(
+                        title.uppercase(),
+                        style = Rivals.type.headline.copy(fontSize = 22.sp, lineHeight = 26.sp, letterSpacing = 0.06.em),
+                        color = hazard,
+                        maxLines = 1,
+                    )
+                    Text(
+                        detail.uppercase(),
+                        style = Rivals.type.label.copy(letterSpacing = 0.12.em, fontWeight = FontWeight.SemiBold),
+                        color = hazard.copy(alpha = 0.75f),
+                        maxLines = 1,
+                    )
+                }
+            }
         }
     }
-    val color = Rivals.colors.roach
-    Canvas(modifier.testTag("roach-flash")) {
-        if (flash.value > 0f) drawRect(color.copy(alpha = flash.value))
-        drawGlow(color, 0f, size.width, border.value * 1.6f, reach = 64.dp.toPx(), line = 5.dp.toPx())
+}
+
+/** Diagonal black stripes on yellow, shifted by [march] (0..1 of a stripe pair), edged in black. */
+private fun DrawScope.drawHazardTape(hazard: Color, ink: Color, march: Float) {
+    drawRect(hazard)
+    val stripe = 20.dp.toPx()
+    val period = stripe * 2
+    val h = size.height
+    clipRect {
+        var x = -h - period + march * period
+        while (x < size.width + h) {
+            val p = Path().apply {
+                moveTo(x, h)
+                lineTo(x + h, 0f)
+                lineTo(x + h + stripe, 0f)
+                lineTo(x + stripe, h)
+                close()
+            }
+            drawPath(p, ink)
+            x += period
+        }
     }
+    val edge = 3.dp.toPx()
+    drawRect(ink, Offset.Zero, Size(size.width, edge))
+    drawRect(ink, Offset(0f, h - edge), Size(size.width, edge))
 }
 
 private fun degrees(direction: Offset): Float =
@@ -267,16 +361,24 @@ private fun DrawScope.drawRoach(
     }
 }
 
-private const val LapMillis = 18_000
+private val BannerHeight = 84.dp
+private val FrameMargin = 8.dp
+private val FrameCorner = 20.dp
+private const val GlowSteps = 5
+private const val BannerTilt = 4f
+private const val LapMillis = 16_000
 /** Leg beats per lap: about seven a second. */
-private const val LegBeats = 120
+private const val LegBeats = 110
+/** The dash starts as the tape lands. */
+private const val DashDelayMillis = 300L
 private const val DashMillis = 1_300
 private const val ScatterMillis = 900
-private const val FlashCount = 2
-private const val BorderFadeMillis = 700
+private const val EnterMillis = 260
+private const val ExitMillis = 220
+private const val MarchMillis = 900
 
-/** The flash, before the board dims for the pop-up. */
-internal const val RoachFlashMillis = 700L
+/** How long the hazard tape stays before it wipes away by itself. */
+internal const val RoachBannerMillis = 2_800L
 
-/** How long the pop-up stays before it closes by itself. */
-internal const val RoachPopupMillis = 2_600L
+/** The wipe out, before the banner is taken off the board. */
+internal const val RoachBannerExitMillis = 300L
