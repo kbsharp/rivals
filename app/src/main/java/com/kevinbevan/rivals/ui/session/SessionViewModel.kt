@@ -10,6 +10,7 @@ import com.kevinbevan.rivals.data.SessionRepository
 import com.kevinbevan.rivals.data.Synced
 import com.kevinbevan.rivals.data.isPermissionDenied
 import com.kevinbevan.rivals.domain.Highlight
+import com.kevinbevan.rivals.domain.RoachMode
 import com.kevinbevan.rivals.domain.ScoreRules
 import com.kevinbevan.rivals.domain.highlightsOf
 import com.kevinbevan.rivals.model.Frame
@@ -77,7 +78,10 @@ data class DoubleFrame(
  * A line that takes the receipt's place on the status line for a few seconds: what an undo
  * took back, or something that went wrong. [key] tells one notice from the next.
  */
-data class Notice(val key: Long, val text: String, val warning: Boolean = false)
+data class Notice(val key: Long, val text: String, val warning: Boolean = false, val roach: Boolean = false)
+
+/** Roach mode is on: [roachId] trails, or did by [RoachMode.TRIGGER] and hasn't led since. */
+data class RoachBoard(val roachId: String, val roaches: Int)
 
 data class SessionUiState(
     val loading: Boolean = true,
@@ -105,6 +109,8 @@ data class SessionUiState(
     val notice: Notice? = null,
     /** The session has ended, here or on the other phone: the final panel. */
     val fullTime: FullTime? = null,
+    /** Roach mode, while it's on. */
+    val roach: RoachBoard? = null,
 )
 
 /** The session, told at the table once it's over, on both phones. */
@@ -157,6 +163,9 @@ class SessionViewModel(
 
     private var createdBy: String? = null
 
+    /** Who roach mode belongs to in this session, once it's been read. */
+    @Volatile private var roachId: String? = null
+
     /** Undos this phone has asked for that haven't shown up in a snapshot yet. */
     private val localUndos = AtomicInteger()
 
@@ -172,13 +181,31 @@ class SessionViewModel(
         .map { snap -> snap.copy(value = snap.value.sortedBy { it.number }) }
         .runningFold(null as Board?) { before, now ->
             val gone = before?.frames?.value?.lastOrNull()
+            val roach = roachNews(before, now.value) ?: before?.roach
             if (gone == null || now.value.size >= before.frames.value.size || now.value.any { it.id == gone.id }) {
-                return@runningFold Board(now, before?.undone)
+                return@runningFold Board(now, before?.undone, roach)
             }
             val byMe = localUndos.getAndUpdate { (it - 1).coerceAtLeast(0) } > 0
-            Board(now, Undone(noticeKeys.incrementAndGet(), byMe, gone, before.frames.value))
+            Board(now, Undone(noticeKeys.incrementAndGet(), byMe, gone, before.frames.value), roach)
         }
         .filterNotNull()
+
+    /**
+     * Roach mode waking up, or ending with the roach in the lead, when a new rack does it.
+     * Undos and opening the board mid-session say nothing.
+     */
+    private fun roachNews(before: Board?, now: List<Frame>): RoachNews? {
+        val earlier = before?.frames?.value ?: return null
+        if (now.size <= earlier.size) return null
+        val roachId = roachId ?: return null
+        val was = RoachMode.stateOf(roachId, earlier.map { it.winnerId }).active
+        val is_ = RoachMode.stateOf(roachId, now.map { it.winnerId }).active
+        return when {
+            !was && is_ -> RoachNews(noticeKeys.incrementAndGet(), roachId, awake = true)
+            was && !is_ -> RoachNews(noticeKeys.incrementAndGet(), roachId, awake = false)
+            else -> null
+        }
+    }
 
     /** Once the session is over: the all-time score. */
     private val allTime = session
@@ -206,6 +233,7 @@ class SessionViewModel(
         val s = session.value
         if (s == null || local.exited) return@combine SessionUiState(loading = false, ended = true)
         createdBy = s.createdBy
+        if (!guest) roachId = RoachMode.roachOf(s.playerIds)
         val myId = currentUid().takeIf { !guest }?.takeIf { it in s.playerIds } ?: s.playerIds.firstOrNull().orEmpty()
         val rivalId = s.playerIds.firstOrNull { it != myId }.orEmpty()
         val frames = board.frames.value
@@ -213,6 +241,11 @@ class SessionViewModel(
         fun side(uid: String) = PlayerSide(uid = uid, name = names[uid] ?: "Player", frames = s.frameWins.winsOf(uid))
         val me = side(myId)
         val rivalSide = side(rivalId)
+        val roach = if (guest) null else RoachMode.roachOf(s.playerIds)?.let { roachId ->
+            RoachMode.stateOf(roachId, frames.map { it.winnerId })
+                .takeIf { it.active }
+                ?.let { RoachBoard(roachId, it.roaches) }
+        }
         if (s.status == Status.ENDED) {
             return@combine SessionUiState(
                 loading = false,
@@ -243,9 +276,14 @@ class SessionViewModel(
             scorerName = s.scorerId.takeIf { !guest && it != myId }?.let { if (it == rivalId) rivalSide.name else "Your rival" },
             pendingSync = session.hasPendingWrites || board.frames.hasPendingWrites,
             // The newest of the two, until it's been shown for long enough.
-            notice = listOfNotNull(local.notice, board.undone?.let { undoNotice(it, me, rivalSide) })
+            notice = listOfNotNull(
+                local.notice,
+                board.undone?.let { undoNotice(it, me, rivalSide) },
+                board.roach?.let { roachNotice(it, me, rivalSide) },
+            )
                 .filter { it.key > local.noticesSeen }
                 .maxByOrNull { it.key },
+            roach = roach,
         )
     }
         .catch { emit(SessionUiState(loading = false, notice = Notice(0, messageFor(it), warning = true))) }
@@ -361,7 +399,20 @@ class SessionViewModel(
         val frames: Synced<List<Frame>>,
         /** The latest undo seen while the board was open. */
         val undone: Undone? = null,
+        /** The latest change of roach mode seen while the board was open. */
+        val roach: RoachNews? = null,
     )
+
+    /** Roach mode woke up ([awake]) or ended with [roachId] taking the lead. */
+    private data class RoachNews(val key: Long, val roachId: String, val awake: Boolean)
+
+    /** "ROACH MODE", or "ROACH COMEBACK · KEVIN LEADS 8 – 7". */
+    private fun roachNotice(news: RoachNews, me: PlayerSide, rival: PlayerSide): Notice {
+        val roach = if (news.roachId == me.uid) me else rival
+        val other = if (roach == me) rival else me
+        val text = if (news.awake) "Roach mode" else "Roach comeback · ${roach.name} leads ${roach.frames} – ${other.frames}"
+        return Notice(news.key, text, roach = true)
+    }
 
     /** "KEVIN UNDID RACK 6 · 4 – 2 → 3 – 2", scores from this phone's side. */
     private fun undoNotice(undone: Undone, me: PlayerSide, rival: PlayerSide): Notice {
@@ -396,7 +447,8 @@ class SessionViewModel(
                 some(tags.count { it == FrameEvent.BREAK_AND_RUN }, "a break & run", "break & runs"),
                 some(tags.count { it == FrameEvent.GOLDEN_BREAK }, "a golden break", "golden breaks"),
                 some(tags.count { it == FrameEvent.THREE_FOULS }, "a rack won on three fouls", "racks won on three fouls"),
-                some(highlights.count { it is Highlight.Comeback }, "a comeback", "comebacks"),
+                some(highlights.count { it is Highlight.Comeback && it.roach }, "a roach comeback", "roach comebacks"),
+                some(highlights.count { it is Highlight.Comeback && !it.roach }, "a comeback", "comebacks"),
                 some(highlights.count { it is Highlight.Shutout }, "a shutout", "shutouts"),
             )
             if (extras.isEmpty()) return counts

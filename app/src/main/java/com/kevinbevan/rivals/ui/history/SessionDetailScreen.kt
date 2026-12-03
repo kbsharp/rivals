@@ -338,7 +338,11 @@ private const val FRAMES_PER_ROW = 7
 private fun HighlightLine(highlight: Highlight, me: DetailPlayer, rival: DetailPlayer) {
     val (title, detail) = when (highlight) {
         is Highlight.Shutout -> "Shutout, ${highlight.frames} – 0" to null
-        is Highlight.Comeback -> "Came back from ${highlight.trailedBy.first} – ${highlight.trailedBy.second}" to null
+        is Highlight.Comeback -> if (highlight.roach) {
+            "Roach comeback" to "From ${highlight.trailedBy.first} – ${highlight.trailedBy.second}"
+        } else {
+            "Came back from ${highlight.trailedBy.first} – ${highlight.trailedBy.second}" to null
+        }
         is Highlight.Run -> "${highlight.frames} racks in a row" to null
         is Highlight.Tagged -> highlight.event.label to "Rack ${highlight.frame}"
         is Highlight.Pack -> "${highlight.size} break & runs in a row" to

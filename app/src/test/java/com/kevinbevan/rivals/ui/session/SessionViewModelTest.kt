@@ -3,6 +3,7 @@ package com.kevinbevan.rivals.ui.session
 import com.kevinbevan.rivals.data.GuestRepository
 import com.kevinbevan.rivals.data.LocalSessionStore
 import com.kevinbevan.rivals.data.SessionRepository
+import com.kevinbevan.rivals.domain.RoachMode
 import com.kevinbevan.rivals.domain.ScoreRules
 import com.kevinbevan.rivals.model.FrameEvent
 import com.kevinbevan.rivals.model.GameType
@@ -56,6 +57,39 @@ class SessionViewModelTest {
             return vm
         }
         return Board(open(), sessions, id, ::open)
+    }
+
+    @Test
+    fun roachModeWakesAtFiveDownAndEndsWhenKevinLeads() = runTest {
+        val k = RoachMode.ROACH
+        val j = RoachMode.RIVALS.first()
+        val store = LocalSessionStore(null, now = { clock }, scope = this)
+        val sessions = SessionRepository(store, rules)
+        val start = rules.startSession(listOf(k, j), k, GameType.NINE_BALL, names = mapOf(k to "Kevin", j to "Julian"))
+        store.commit(start.plan)
+        val vm = SessionViewModel(start.sessionId, guest = false, currentUid = { k }, sessionRepository = sessions)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect {} }
+        advanceUntilIdle()
+        suspend fun rack(winner: String) { sessions.recordFrame(start.sessionId, winner, recordedBy = k); advanceUntilIdle() }
+
+        repeat(4) { rack(j) }
+        assertNull(vm.uiState.value.roach)
+        rack(j)
+        assertEquals(RoachBoard(k, roaches = 1), vm.uiState.value.roach)
+        assertEquals(Notice(vm.uiState.value.notice!!.key, "Roach mode", roach = true), vm.uiState.value.notice)
+
+        repeat(5) { rack(k) }
+        assertEquals(RoachBoard(k, roaches = 6), vm.uiState.value.roach)
+        rack(k)
+        assertNull(vm.uiState.value.roach)
+        assertEquals("Roach comeback · Kevin leads 6 – 5", vm.uiState.value.notice!!.text)
+
+        // An undo back to level brings it back, quietly.
+        vm.dismissNotice(vm.uiState.value.notice!!)
+        vm.undo()
+        advanceUntilIdle()
+        assertEquals(RoachBoard(k, roaches = 6), vm.uiState.value.roach)
+        assertFalse(vm.uiState.value.notice?.roach ?: false)
     }
 
     @Test

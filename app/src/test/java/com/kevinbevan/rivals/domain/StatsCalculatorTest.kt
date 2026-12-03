@@ -1,7 +1,10 @@
 package com.kevinbevan.rivals.domain
 
 import com.kevinbevan.rivals.model.FrameEvent
+import com.kevinbevan.rivals.model.Frame
 import com.kevinbevan.rivals.model.GameType
+import com.kevinbevan.rivals.model.Session
+import com.kevinbevan.rivals.model.Status
 import java.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -131,6 +134,24 @@ class StatsCalculatorTest {
         assertEquals(Record(won = 2, lost = 1), s.frames)
         assertEquals(GameTypeStats(NightsRecord(), Record(won = 2, lost = 1)), s.byGameType[GameType.NINE_BALL])
         assertNull(s.currentStreak.playerId)
+    }
+
+    @Test
+    fun roachComebacksAreCountedOnlyWhereRoachModeApplies() {
+        val k = RoachMode.ROACH
+        val j = RoachMode.RIVALS.first()
+        val sessions = listOf(
+            Session("s1", listOf(k, j), Status.ENDED, Instant.parse("2026-09-07T19:00:00Z"), createdBy = k,
+                frameWins = mapOf(k to 6, j to 5), winnerId = k),
+            Session("s2", listOf(k, j), Status.ENDED, Instant.parse("2026-09-08T19:00:00Z"), createdBy = k,
+                frameWins = mapOf(k to 2, j to 0), winnerId = k),
+        )
+        val winners = List(5) { j } + List(6) { k }
+        val frames = winners.mapIndexed { i, w -> SessionFrame("s1", Frame("f$i", i + 1, w, recordedBy = k)) } +
+            listOf(k, k).mapIndexed { i, w -> SessionFrame("s2", Frame("g$i", i + 1, w, recordedBy = k)) }
+        assertEquals(Count(mine = 1), StatsCalculator.compute(k, j, sessions, frames).roachComebacks)
+        assertEquals(Count(theirs = 1), StatsCalculator.compute(j, k, sessions, frames).roachComebacks)
+        assertNull(stats().roachComebacks)
     }
 
     @Test

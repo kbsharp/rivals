@@ -43,6 +43,8 @@ data class Stats(
     val longestStreaks: Map<String, Int>,
     /** Tagged frame events, credited to the frame winner. Every [FrameEvent] has an entry. */
     val specials: Map<FrameEvent, Count>,
+    /** Sessions won from [RoachMode.TRIGGER] or more down; `null` where roach mode doesn't apply. */
+    val roachComebacks: Count? = null,
 )
 
 /**
@@ -94,6 +96,14 @@ object StatsCalculator {
             specials = FrameEvent.entries.associateWith { event ->
                 val tagged = knownFrames.filter { event in it.frame.events }
                 Count(tagged.count { it.frame.winnerId == myId }, tagged.count { it.frame.winnerId == rivalId })
+            },
+            roachComebacks = RoachMode.roachOf(listOf(myId, rivalId))?.let { roach ->
+                val bySession = knownFrames.groupBy({ it.sessionId }, { it.frame })
+                val n = ended.count { s ->
+                    val winners = bySession[s.id].orEmpty().sortedBy { it.number }.map { it.winnerId }
+                    RoachMode.isRoachComeback(roach, s.winnerId, winners)
+                }
+                if (roach == myId) Count(mine = n) else Count(theirs = n)
             },
         )
     }

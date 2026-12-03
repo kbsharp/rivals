@@ -227,7 +227,8 @@ _2026-12-03, asked for by Kevin: in eight years he and Julian have never played 
 - [x] Old guest games on the phone merge their matches into one score on read
 - [x] Deployed the rules and indexes. Kevin and Julian's 8 sessions (Sep–Nov, 141 racks) were moved to the new layout, with a gap in 29 Oct's rack numbers closed; the Lara and test-account sessions were deleted. Backup: `~/Work/rivals-firestore-backup-2026-12-03.json` (not in the repo). Their old `matches` docs remain, unread
 - [ ] 🧑 Install the new build on both phones: an old build can't read or write the new layout
-- [ ] Roach mode: a visual cue on the scoreboard when Kevin is 5+ racks behind (ideas agreed in chat; design to drill into next)
+- [x] Roach mode: when Kevin trails Julian (or Lara's test account) by 5, his half glows roach-brown and roaches run round the board, one more per rack clawed back; a dash, a buzz and "ROACH MODE" when it wakes, a scatter and "Roach comeback" when he leads. Roach comebacks in highlights and Stats
+- [ ] 🧑 Try roach mode on the phone against Lara's account
 
 ---
 

@@ -65,6 +65,7 @@ import com.kevinbevan.rivals.ui.session.DoubleFrame
 import com.kevinbevan.rivals.ui.session.FrameReceipt
 import com.kevinbevan.rivals.ui.session.FullTime
 import com.kevinbevan.rivals.ui.session.Notice
+import com.kevinbevan.rivals.ui.session.RoachBoard
 import com.kevinbevan.rivals.ui.session.PlayerSide
 import com.kevinbevan.rivals.ui.session.SessionActions
 import com.kevinbevan.rivals.ui.session.SessionContent
@@ -203,7 +204,9 @@ class FlowScreenshots(private val theme: String) {
         pending: Boolean = false,
         notice: Notice? = null,
         names: Pair<String, String> = "Kevin" to "Julian",
+        roach: RoachBoard? = null,
     ) = SessionUiState(
+        roach = roach,
         loading = false,
         me = PlayerSide("a", names.first, frames = a),
         rival = PlayerSide("b", names.second, frames = b),
@@ -219,6 +222,13 @@ class FlowScreenshots(private val theme: String) {
 
     private val empty = board(a = 0, b = 0, receipt = null, canUndo = false)
 
+    @Test fun sessionRoachMode() = shoot("session-roach-mode", landscape = true) {
+        Board(board(a = 3, b = 8, roach = RoachBoard("a", roaches = 4), notice = Notice(1, "Roach mode", roach = true)))
+    }
+    @Test fun sessionRoachModeRival() = shoot("session-roach-mode-rival", landscape = true) {
+        // Julian's phone: the roaches are coming for him.
+        Board(board(a = 10, b = 7, names = "Julian" to "Kevin", receipt = null, roach = RoachBoard("b", roaches = 3)))
+    }
     @Test fun sessionLoading() = shoot("session-loading", landscape = true) { Board(SessionUiState()) }
     @Test fun sessionBoard() = shoot("session-board", landscape = true) { Board(board()) }
     @Test fun sessionPending() = shoot("session-pending", landscape = true) { Board(board(pending = true)) }

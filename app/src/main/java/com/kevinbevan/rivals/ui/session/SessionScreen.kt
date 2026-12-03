@@ -263,6 +263,12 @@ internal fun SessionContent(uiState: SessionUiState, actions: SessionActions) {
                     modifier = Modifier.weight(1f).testTag("score-${rival.uid}"),
                 )
             }
+            // Over the halves but never in the way: it's drawn, not touched.
+            RoachOverlay(
+                roach = uiState.roach,
+                roachOnLeft = uiState.roach?.roachId != rival.uid,
+                modifier = Modifier.fillMaxSize().alpha(dim),
+            )
             TopBar(
                 uiState = uiState,
                 onBack = actions.onBack,
@@ -644,11 +650,22 @@ private fun NoticePill(notice: Notice, modifier: Modifier = Modifier) {
     Text(
         notice.text.uppercase(),
         style = Rivals.type.label.copy(letterSpacing = 0.08.em),
-        color = if (notice.warning) Rivals.colors.live else Rivals.colors.fg,
+        color = when {
+            notice.warning -> Rivals.colors.live
+            notice.roach -> Rivals.colors.roach
+            else -> Rivals.colors.fg
+        },
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = modifier
-            .background(if (notice.warning) Rivals.colors.liveTint else Rivals.colors.raised, Shapes.pill)
+            .background(
+                when {
+                    notice.warning -> Rivals.colors.liveTint
+                    notice.roach -> Rivals.colors.roachTint
+                    else -> Rivals.colors.raised
+                },
+                Shapes.pill,
+            )
             .padding(horizontal = 14.dp, vertical = 9.dp)
             .testTag("notice"),
     )

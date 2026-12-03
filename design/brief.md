@@ -28,6 +28,7 @@ Dark is the design; light is derived from it later.
 | `rival` | `#FF5FA8` | Your rival's name, bars, "they won". |
 | `rival-tint` | `rival` at 16% | Chips on their side. |
 | `live` | `#FFB020` | The live dot, delete and errors. Amber, because red sits too close to the rival's pink. |
+| `roach` | `#C47A35` | Roach mode only (light `#8A4A16`). |
 
 Rules that come with it:
 
@@ -196,6 +197,18 @@ is one run of racks with no race: it goes on until someone ends it, and whoever 
 (a tie counts for neither). The scoreboard shows the session's racks; the all-time score counts
 sessions won. With no race there are no pips, no "On the hill" chip, no match-won panel and no
 between-matches panel. The ≡ sheet holds only the game and End session.
+
+## Roach mode (2026-12-03)
+
+Kevin plays best from well behind, and Julian knows it. When Kevin trails by 5 racks in a session
+against Julian (or Lara's test account), roach mode wakes: a big roach dashes across the board, both
+phones buzz, and the foot line says ROACH MODE in `roach` on `roach-tint`. Until he takes the lead,
+his half has a pulsing `roach` glow at its edge and roaches run round the screen's edge, one more
+for every rack he claws back (up to 8). Both phones show the same. Taking the lead scatters them,
+with "Roach comeback · Kevin leads 8 – 7". A session he wins from 5 down is a "Roach comeback" in
+its highlights, and Stats counts them. It is the one place the board moves for anything but the
+score, and the one colour outside the palette's two-plus-amber: on purpose, as the app's one joke.
+It's guarded by account in `domain/RoachMode.kt`, not offered to other players.
 
 ## Open design questions
 

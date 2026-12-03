@@ -13,8 +13,11 @@ sealed interface Highlight {
     /** Won the session without the other player taking a rack. */
     data class Shutout(override val playerId: String, val frames: Int) : Highlight
 
-    /** Won the session from [trailedBy] (their score first) at its worst. */
-    data class Comeback(override val playerId: String, val trailedBy: Pair<Int, Int>) : Highlight
+    /**
+     * Won the session from [trailedBy] (their score first) at its worst. [roach]: from
+     * [RoachMode.TRIGGER] or more down, by the player roach mode belongs to.
+     */
+    data class Comeback(override val playerId: String, val trailedBy: Pair<Int, Int>, val roach: Boolean = false) : Highlight
 
     /** The session's longest run of frames in a row, when it's at least [MIN_RUN]. */
     data class Run(override val playerId: String, val frames: Int) : Highlight
@@ -61,7 +64,11 @@ fun highlightsOf(item: SessionWithFrames): List<Highlight> {
                 if (f.winnerId == winner) mine++ else theirs++
                 if (theirs - mine > worst.second - worst.first) worst = mine to theirs
             }
-            if (worst.second - worst.first >= Highlight.MIN_COMEBACK) out += Highlight.Comeback(winner, worst)
+            if (worst.second - worst.first >= Highlight.MIN_COMEBACK) {
+                val roach = RoachMode.roachOf(session.playerIds) == winner &&
+                    RoachMode.isRoachComeback(winner, winner, frames.map { it.winnerId })
+                out += Highlight.Comeback(winner, worst, roach)
+            }
         }
     }
 

@@ -63,6 +63,9 @@ internal fun StatsTab(uiState: RivalryUiState) {
                     yourLead = compare(count.mine, count.theirs),
                 )
             }
+            stats.roachComebacks?.let { count ->
+                StatRow("Roach comebacks", "${count.mine}", "${count.theirs}", yourLead = compare(count.mine, count.theirs))
+            }
 
             if (stats.byGameType.isNotEmpty()) {
                 stats.byGameType.forEach { (type, game) ->

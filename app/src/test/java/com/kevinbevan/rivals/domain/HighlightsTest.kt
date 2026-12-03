@@ -30,6 +30,18 @@ class HighlightsTest {
     private fun f(winner: String, vararg events: FrameEvent) = winner to events.toSet()
 
     @Test
+    fun kevinWinningFromFiveDownAgainstJulianIsARoachComeback() {
+        val k = RoachMode.ROACH
+        val j = RoachMode.RIVALS.first()
+        val frames = (List(5) { f(j) } + List(6) { f(k) }).toTypedArray()
+        val item = session(true, *frames).let { it.copy(session = it.session.copy(playerIds = listOf(k, j))) }
+        assertEquals(Highlight.Comeback(k, 0 to 5, roach = true), highlightsOf(item).first())
+        // Anyone else is just a comeback.
+        val other = session(true, *(List(5) { f(b) } + List(6) { f(a) }).toTypedArray())
+        assertEquals(Highlight.Comeback(a, 0 to 5), highlightsOf(other).first())
+    }
+
+    @Test
     fun aShutoutIsToldOnceNotAlsoAsARun() {
         val h = highlightsOf(session(true, f(a), f(a), f(a)))
         assertEquals(listOf(Highlight.Shutout(a, 3)), h)
