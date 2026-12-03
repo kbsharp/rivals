@@ -25,6 +25,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.onStart
+import com.kevinbevan.rivals.domain.RoachMode
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -41,6 +43,8 @@ data class SessionDetailUiState(
     val error: String? = null,
     /** The session was just deleted from this screen; leave it. */
     val deleted: Boolean = false,
+    /** Racks behind for a roach comeback, from the roach's profile. */
+    val roachTrigger: Int = RoachMode.TRIGGER,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -60,13 +64,15 @@ class SessionDetailViewModel(
         .distinctUntilChanged { a, b -> a?.playerIds == b?.playerIds && a?.names == b?.names }
         .flatMapLatest { s -> if (s == null) flowOf(emptyMap()) else sessionRepository.observeNames(s) }
 
+    private val namesAndTrigger = combine(names, sessionRepository.observeRoachTrigger().onStart { emit(RoachMode.TRIGGER) }) { n, t -> n to t }
+
     val uiState: StateFlow<SessionDetailUiState> = combine(
         session,
         sessionRepository.observeFrames(sessionId),
-        names,
+        namesAndTrigger,
         deleted,
         error,
-    ) { session, frames, names, deleted, error ->
+    ) { session, frames, (names, trigger), deleted, error ->
         if (deleted) return@combine SessionDetailUiState(loading = false, deleted = true)
         val s = session.value
             ?: return@combine SessionDetailUiState(loading = false, error = "This session no longer exists.")
@@ -80,6 +86,7 @@ class SessionDetailViewModel(
             rival = player(rivalId),
             frames = frames.value,
             error = error,
+            roachTrigger = trigger,
         )
     }
         .catch { emit(SessionDetailUiState(loading = false, error = messageFor(it))) }

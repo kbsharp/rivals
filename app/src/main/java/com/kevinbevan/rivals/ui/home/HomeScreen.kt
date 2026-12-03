@@ -1,5 +1,9 @@
 package com.kevinbevan.rivals.ui.home
 
+import com.kevinbevan.rivals.domain.RoachMode
+import androidx.compose.ui.platform.testTag
+import com.kevinbevan.rivals.ui.session.RivalsDialog
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -105,6 +109,7 @@ fun HomeScreen(
         actions = HomeActions(
             onSignIn = onSignIn,
             onSignOut = viewModel::signOut,
+            onSetRoachTrigger = viewModel::setRoachTrigger,
             onStartQuickGame = viewModel::startQuickGame,
             onResumeQuickGame = { onOpenSession(SessionRoute(it, guest = true)) },
             onOpenGuestGame = { onOpenGuestGame(it, uiState.canSaveGuestGames) },
@@ -124,6 +129,7 @@ fun HomeScreen(
 data class HomeActions(
     val onSignIn: () -> Unit = {},
     val onSignOut: () -> Unit = {},
+    val onSetRoachTrigger: (Int) -> Unit = {},
     val onStartQuickGame: (Pair<String, String>, GameType?) -> Unit = { _, _ -> },
     val onResumeQuickGame: (String) -> Unit = {},
     val onOpenGuestGame: (String) -> Unit = {},
@@ -235,6 +241,15 @@ internal fun HomeContent(uiState: HomeUiState, actions: HomeActions, saveRequest
 @Composable
 private fun HomeTopBar(uiState: HomeUiState, actions: HomeActions) {
     var menuOpen by remember { mutableStateOf(false) }
+    var roachOpen by rememberSaveable { mutableStateOf(false) }
+    val roachTrigger = uiState.roachTrigger
+    if (roachOpen && roachTrigger != null) {
+        RoachTriggerDialog(
+            current = roachTrigger,
+            onSave = { roachOpen = false; actions.onSetRoachTrigger(it) },
+            onDismiss = { roachOpen = false },
+        )
+    }
     TopBar("Rivals", leading = { RackMark() }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (uiState.pendingSync) {
@@ -254,6 +269,12 @@ private fun HomeTopBar(uiState: HomeUiState, actions: HomeActions) {
                         containerColor = Rivals.colors.surface,
                         shape = Shapes.panel,
                     ) {
+                        if (roachTrigger != null) {
+                            DropdownMenuItem(
+                                text = { Text("Roach mode: $roachTrigger behind", style = Rivals.type.body, color = Rivals.colors.fg) },
+                                onClick = { menuOpen = false; roachOpen = true },
+                            )
+                        }
                         DropdownMenuItem(
                             text = { Text("Sign out", style = Rivals.type.body, color = Rivals.colors.fg) },
                             onClick = { menuOpen = false; actions.onSignOut() },
@@ -262,6 +283,46 @@ private fun HomeTopBar(uiState: HomeUiState, actions: HomeActions) {
                 }
             } else {
                 TextAction("Sign in", actions.onSignIn, color = Rivals.colors.fg)
+            }
+        }
+    }
+}
+
+/** The roach's own setting: how many racks behind wakes roach mode, on both phones. */
+@Composable
+internal fun RoachTriggerDialog(current: Int, onSave: (Int) -> Unit, onDismiss: () -> Unit) {
+    var racks by rememberSaveable { mutableStateOf(current) }
+    RivalsDialog(title = "Roach mode", confirmLabel = "Save", onConfirm = { onSave(racks) }, onDismiss = onDismiss) {
+        Column(verticalArrangement = Arrangement.spacedBy(Space.s16)) {
+            Text(
+                "Wakes when you're this many racks behind, on both phones.",
+                style = Rivals.type.body,
+                color = Rivals.colors.fg2,
+            )
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Space.s16, Alignment.CenterHorizontally),
+            ) {
+                SecondaryButton(
+                    "−",
+                    { racks-- },
+                    enabled = racks > RoachMode.MIN_TRIGGER,
+                    modifier = Modifier.width(Space.touch + Space.s16).testTag("roach-fewer"),
+                )
+                Text(
+                    "$racks",
+                    style = Rivals.type.display,
+                    color = Rivals.colors.roach,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.width(72.dp).testTag("roach-trigger"),
+                )
+                SecondaryButton(
+                    "+",
+                    { racks++ },
+                    enabled = racks < RoachMode.MAX_TRIGGER,
+                    modifier = Modifier.width(Space.touch + Space.s16).testTag("roach-more"),
+                )
             }
         }
     }

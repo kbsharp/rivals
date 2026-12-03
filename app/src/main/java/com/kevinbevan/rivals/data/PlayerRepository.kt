@@ -54,6 +54,11 @@ class PlayerRepository(private val db: FirebaseFirestore) {
         if (uids.isEmpty()) flowOf(emptyList())
         else combine(uids.distinct().map(::observePlayer)) { it.filterNotNull() }
 
+    /** Sets how many racks behind wakes roach mode, on [uid]'s own profile. */
+    suspend fun setRoachTrigger(uid: String, racks: Int) {
+        db.collection(Schema.PLAYERS).document(uid).update(Schema.ROACH_TRIGGER, racks).await()
+    }
+
     /** Whoever signs in with exactly [email], or `null` if nobody on Rivals does. Needs the network. */
     suspend fun findByEmail(email: String): Player? {
         val key = normaliseEmail(email).takeIf { it.isNotEmpty() && '/' !in it } ?: return null

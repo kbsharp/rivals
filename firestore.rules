@@ -61,7 +61,11 @@ service cloud.firestore {
     match /players/{uid} {
       allow get: if signedIn();
       allow create, update: if signedIn() && me() == uid
-        && request.resource.data.keys().hasOnly(['displayName', 'email', 'photoUrl', 'createdAt']);
+        && request.resource.data.keys().hasOnly(['displayName', 'email', 'photoUrl', 'createdAt', 'roachTrigger'])
+        // Roach mode's trigger (RoachMode.kt): racks behind, set on the roach's own profile.
+        && (!('roachTrigger' in request.resource.data)
+          || (request.resource.data.roachTrigger is int
+            && request.resource.data.roachTrigger >= 2 && request.resource.data.roachTrigger <= 15));
       allow delete: if signedIn() && me() == uid;
     }
 

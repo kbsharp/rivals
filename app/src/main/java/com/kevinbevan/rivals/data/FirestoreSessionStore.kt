@@ -1,5 +1,8 @@
 package com.kevinbevan.rivals.data
 
+import com.kevinbevan.rivals.domain.RoachMode
+import kotlinx.coroutines.flow.catch
+
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
@@ -54,6 +57,11 @@ class FirestoreSessionStore(
 
     override fun observeNames(session: Session): Flow<Map<String, String>> =
         players.observePlayers(session.playerIds).map { displayNames(it) }
+
+    override fun observeRoachTrigger(): Flow<Int> =
+        players.observePlayer(RoachMode.ROACH)
+            .map { RoachMode.triggerOf(it?.roachTrigger) }
+            .catch { emit(RoachMode.TRIGGER) }
 
     // Loading current state for an action. The cache already holds everything the screen is
     // listening to, including this phone's unsynced writes, so it's tried first; the server is

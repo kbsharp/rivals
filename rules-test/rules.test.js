@@ -86,6 +86,16 @@ beforeEach(async () => {
     await signUp(as(STRANGER), STRANGER);
 });
 
+test("only the roach sets roach mode's trigger, and only to a sensible number", async () => {
+    const mine = doc(as(A), 'players', A.uid);
+    await assertSucceeds(updateDoc(mine, { roachTrigger: 3 }));
+    await assertFails(updateDoc(mine, { roachTrigger: 40 }));
+    await assertFails(updateDoc(mine, { roachTrigger: '3' }));
+    await assertFails(updateDoc(doc(as(B), 'players', A.uid), { roachTrigger: 3 }));
+    // The rival's phone reads it.
+    assert.equal((await assertSucceeds(getDoc(doc(as(B), 'players', A.uid)))).data().roachTrigger, 3);
+});
+
 describe('finding players', () => {
     test('a player can be found by exact email but not listed', async () => {
         const db = as(STRANGER);

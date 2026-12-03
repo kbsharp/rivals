@@ -59,6 +59,7 @@ object StatsCalculator {
         rivalId: String,
         sessions: List<Session>,
         frames: List<SessionFrame>,
+        roachTrigger: Int = RoachMode.TRIGGER,
     ): Stats {
         val sessionIds = sessions.map { it.id }.toSet()
         // Oldest first, by when the session started.
@@ -101,7 +102,7 @@ object StatsCalculator {
                 val bySession = knownFrames.groupBy({ it.sessionId }, { it.frame })
                 val n = ended.count { s ->
                     val winners = bySession[s.id].orEmpty().sortedBy { it.number }.map { it.winnerId }
-                    RoachMode.isRoachComeback(roach, s.winnerId, winners)
+                    RoachMode.isRoachComeback(roach, s.winnerId, winners, roachTrigger)
                 }
                 if (roach == myId) Count(mine = n) else Count(theirs = n)
             },

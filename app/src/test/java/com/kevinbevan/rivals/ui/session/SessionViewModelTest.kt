@@ -74,14 +74,21 @@ class SessionViewModelTest {
 
         repeat(4) { rack(j) }
         assertNull(vm.uiState.value.roach)
+        assertNull(vm.uiState.value.roachAlarm)
         rack(j)
         assertEquals(RoachBoard(k, roaches = 1), vm.uiState.value.roach)
-        assertEquals(Notice(vm.uiState.value.notice!!.key, "Roach mode", roach = true), vm.uiState.value.notice)
+        // Waking up is the board's pop-up, not a line at the foot.
+        val alarm = vm.uiState.value.roachAlarm
+        assertNotNull(alarm)
+        assertNull(vm.uiState.value.notice)
+        rack(k)
+        assertEquals(alarm, vm.uiState.value.roachAlarm)
+        repeat(4) { rack(k) }
 
-        repeat(5) { rack(k) }
         assertEquals(RoachBoard(k, roaches = 6), vm.uiState.value.roach)
         rack(k)
         assertNull(vm.uiState.value.roach)
+        assertNull(vm.uiState.value.roachAlarm)
         assertEquals("Roach comeback · Kevin leads 6 – 5", vm.uiState.value.notice!!.text)
 
         // An undo back to level brings it back, quietly.
@@ -90,6 +97,7 @@ class SessionViewModelTest {
         advanceUntilIdle()
         assertEquals(RoachBoard(k, roaches = 6), vm.uiState.value.roach)
         assertFalse(vm.uiState.value.notice?.roach ?: false)
+        assertNull(vm.uiState.value.roachAlarm)
     }
 
     @Test

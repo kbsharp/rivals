@@ -143,6 +143,9 @@ class Screenshots {
 
     private val start = Instant.parse("2026-09-21T19:30:00Z")
 
+    @Test fun roachTriggerDark() = shoot("roach-trigger", dark = true) {
+        com.kevinbevan.rivals.ui.home.RoachTriggerDialog(current = 5, onSave = {}, onDismiss = {})
+    }
     @Test fun homeLight() = shoot("home", dark = false) { Home() }
     @Test fun homeDark() = shoot("home", dark = true) { Home() }
     @Test fun homeNoRivalsDark() = shoot("home-no-rivals", dark = true) {

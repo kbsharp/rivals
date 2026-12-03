@@ -33,6 +33,7 @@ object Schema {
     const val DISPLAY_NAME = "displayName"
     const val EMAIL = "email"
     const val PHOTO_URL = "photoUrl"
+    const val ROACH_TRIGGER = "roachTrigger"
     const val CREATED_AT = "createdAt"
     const val UID = "uid"
 

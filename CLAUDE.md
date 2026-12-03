@@ -39,6 +39,7 @@ Kotlin, Compose, Material 3; Gradle Kotlin DSL + version catalog (`gradle/libs.v
 ```
 players/{uid}                                 // get by uid only, never listed
   displayName, email, photoUrl, createdAt
+  roachTrigger?                               // Kevin's only: racks behind for roach mode (2–15)
 emails/{lower-cased email}                    // find a rival by exact address
   uid
 rivalries/{uidA_uidB}                         // sorted uids: one per pair
@@ -83,7 +84,7 @@ Show a clear message when Firestore refuses something; never fail silently.
    - Any score change is announced on both phones; messages replace the receipt, never cover a button.
    - One phone scores (`scorerId`); the other watches: live board, no scoring taps, Undo, tags or game setting. "Take over scoring" is in its ≡ sheet; both phones announce the change. Either can end the session.
    - Back (arrow or gesture) goes Home, never ends the session. Ending shows a final panel on both phones, then Home.
-   - Roach mode (`domain/RoachMode.kt`, `ui/session/RoachOverlay.kt`; brief, "Roach mode"): Kevin only, against Julian or Lara's test account, by uid. On at 5 racks behind, off when he leads; worked out from the racks, so undo just works. Drawn over the board, never touched.
+   - Roach mode (`domain/RoachMode.kt`, `ui/session/RoachOverlay.kt`; brief, "Roach mode"): Kevin only, against Julian or Lara's test account, by uid. On at N racks behind (`players/{kevin}.roachTrigger`, default 5, set from Home's menu), off when he leads; waking flashes the board, then a pop-up over it dimmed; worked out from the racks, so undo just works. Drawn over the board, never touched.
    - Keep it clean; no new on-screen controls without a strong reason.
 5. **Session detail**: mirrored rack score over one racks panel, racks as boxed digits, seven per row, then highlights. All scrolls; once the scoreboard scrolls away, the top bar shows the score.
 

@@ -173,7 +173,7 @@ internal fun SessionDetailContent(
                                 body = "This session ended before a rack was played.",
                             )
                         } else {
-                            RacksPanel(SessionWithFrames(session, uiState.frames), me, rival)
+                            RacksPanel(SessionWithFrames(session, uiState.frames), me, rival, uiState.roachTrigger)
                         }
                     }
                 }
@@ -281,7 +281,7 @@ private fun Header(session: Session?, me: DetailPlayer, rival: DetailPlayer, mod
 
 /** The racks: how the session ended, each rack, then the story of it. */
 @Composable
-private fun RacksPanel(item: SessionWithFrames, me: DetailPlayer, rival: DetailPlayer) {
+private fun RacksPanel(item: SessionWithFrames, me: DetailPlayer, rival: DetailPlayer, roachTrigger: Int) {
     val session = item.session
     val outcome = when {
         session.status == Status.ACTIVE -> "In progress" to Rivals.colors.fg3
@@ -322,7 +322,7 @@ private fun RacksPanel(item: SessionWithFrames, me: DetailPlayer, rival: DetailP
                 }
             }
         }
-        val highlights = remember(item) { highlightsOf(item) }
+        val highlights = remember(item, roachTrigger) { highlightsOf(item, roachTrigger) }
         if (highlights.isNotEmpty()) {
             Column {
                 highlights.forEach { HighlightLine(it, me, rival) }

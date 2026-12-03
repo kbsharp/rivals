@@ -39,6 +39,8 @@ class SessionRepository(
 
     fun observeNames(session: Session): Flow<Map<String, String>> = store.observeNames(session)
 
+    fun observeRoachTrigger(): Flow<Int> = store.observeRoachTrigger()
+
     // Actions
 
     /** Records a rack won by [winnerId]. */

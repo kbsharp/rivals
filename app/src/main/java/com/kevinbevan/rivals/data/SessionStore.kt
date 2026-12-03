@@ -23,6 +23,9 @@ interface SessionStore {
     /** Names to show for [session]'s players, keyed by player id. */
     fun observeNames(session: Session): Flow<Map<String, String>>
 
+    /** How many racks behind wakes roach mode, from the roach's profile. */
+    fun observeRoachTrigger(): Flow<Int> = kotlinx.coroutines.flow.flowOf(com.kevinbevan.rivals.domain.RoachMode.TRIGGER)
+
     /** The session as it stands, for planning an action. */
     suspend fun loadSession(sessionId: String): Session
 

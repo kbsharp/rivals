@@ -45,37 +45,31 @@ import kotlinx.coroutines.launch
 
 /**
  * Roach mode on the board: a glow around the roach's half and roaches scuttling round the edge
- * of the screen, more of them for every rack clawed back. Waking up, a big one dashes across
- * the board and the phone buzzes; taking the lead, they scatter. Drawn only, never touched, so
- * every tap still lands on the half beneath.
+ * of the screen, more of them for every rack clawed back. Waking up ([dashKey] set), a big one
+ * dashes across the board; taking the lead, they scatter. Drawn only, never touched, so every
+ * tap still lands on the half beneath.
  *
  * The brief's "nothing on the scoreboard moves except the score" is set aside for this, on
  * purpose: it's the one loud thing in the app.
  */
 @Composable
-internal fun RoachOverlay(roach: RoachBoard?, roachOnLeft: Boolean, modifier: Modifier = Modifier) {
+internal fun RoachOverlay(roach: RoachBoard?, roachOnLeft: Boolean, dashKey: Long?, modifier: Modifier = Modifier) {
     val active = roach != null
-    val haptics = LocalHapticFeedback.current
-    // Seen at first composition: reopening the board mid-comeback shows it without the fanfare.
     var wasActive by remember { mutableStateOf(active) }
     var count by remember { mutableIntStateOf(roach?.roaches ?: 0) }
     if (roach != null) count = roach.roaches
     val dash = remember { Animatable(1f) }
     val scatter = remember { Animatable(1f) }
 
+    LaunchedEffect(dashKey) {
+        if (dashKey == null) return@LaunchedEffect
+        dash.snapTo(0f)
+        dash.animateTo(1f, tween(DashMillis, easing = LinearEasing))
+    }
     LaunchedEffect(active) {
         if (active == wasActive) return@LaunchedEffect
         wasActive = active
-        if (active) {
-            launch {
-                repeat(3) {
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    delay(140)
-                }
-            }
-            dash.snapTo(0f)
-            dash.animateTo(1f, tween(DashMillis, easing = LinearEasing))
-        } else {
+        if (!active) {
             scatter.snapTo(0f)
             scatter.animateTo(1f, tween(ScatterMillis, easing = FastOutLinearInEasing))
         }
@@ -124,23 +118,7 @@ private fun RoachField(
     Canvas(modifier.testTag("roach-mode")) {
         // The glow: a bright edge round the roach's half, fading inward.
         val left = if (roachOnLeft) 0f else size.width / 2
-        val right = left + size.width / 2
-        val bottom = size.height
-        val glowAlpha = glow * pulse
-        val reach = 36.dp.toPx()
-        val lit = color.copy(alpha = glowAlpha * 0.5f)
-        val clear = color.copy(alpha = 0f)
-        drawRect(Brush.horizontalGradient(listOf(lit, clear), left, left + reach), Offset(left, 0f), Size(reach, bottom))
-        drawRect(Brush.horizontalGradient(listOf(clear, lit), right - reach, right), Offset(right - reach, 0f), Size(reach, bottom))
-        drawRect(Brush.verticalGradient(listOf(lit, clear), 0f, reach), Offset(left, 0f), Size(right - left, reach))
-        drawRect(Brush.verticalGradient(listOf(clear, lit), bottom - reach, bottom), Offset(left, bottom - reach), Size(right - left, reach))
-        val line = 2.dp.toPx()
-        drawRect(
-            color.copy(alpha = glowAlpha * 0.9f),
-            Offset(left + line / 2, line / 2),
-            Size(right - left - line, bottom - line),
-            style = Stroke(line),
-        )
+        drawGlow(color, left, left + size.width / 2, glow * pulse, reach = 36.dp.toPx(), line = 2.dp.toPx())
 
         // The track: hugging the screen's edge.
         val edge = 10.dp.toPx()
@@ -180,6 +158,52 @@ private fun RoachField(
             val wiggle = sin(dash * 30 * PI).toFloat()
             drawRoach(pos, if (roachOnLeft) 0f else 180f, big, wiggle, shell, dark)
         }
+    }
+}
+
+/** A bright [line] at the edge of the band from [left] to [right], fading inward over [reach]. */
+private fun DrawScope.drawGlow(color: Color, left: Float, right: Float, alpha: Float, reach: Float, line: Float) {
+    val bottom = size.height
+    val lit = color.copy(alpha = alpha * 0.5f)
+    val clear = color.copy(alpha = 0f)
+    drawRect(Brush.horizontalGradient(listOf(lit, clear), left, left + reach), Offset(left, 0f), Size(reach, bottom))
+    drawRect(Brush.horizontalGradient(listOf(clear, lit), right - reach, right), Offset(right - reach, 0f), Size(reach, bottom))
+    drawRect(Brush.verticalGradient(listOf(lit, clear), 0f, reach), Offset(left, 0f), Size(right - left, reach))
+    drawRect(Brush.verticalGradient(listOf(clear, lit), bottom - reach, bottom), Offset(left, bottom - reach), Size(right - left, reach))
+    drawRect(
+        color.copy(alpha = (alpha * 0.9f).coerceAtMost(1f)),
+        Offset(left + line / 2, line / 2),
+        Size(right - left - line, bottom - line),
+        style = Stroke(line),
+    )
+}
+
+/**
+ * Roach mode waking up: the whole board flashes roach-brown twice and a heavy border lights
+ * round all of it, holding while the pop-up shows, then easing back to the roach's half. The
+ * phone buzzes with each flash. Plays once, from the moment it's composed.
+ */
+@Composable
+internal fun RoachFlash(holdMillis: Long, modifier: Modifier = Modifier) {
+    val haptics = LocalHapticFeedback.current
+    val flash = remember { Animatable(0f) }
+    val border = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        launch {
+            border.animateTo(1f, tween(120))
+            delay(holdMillis)
+            border.animateTo(0f, tween(BorderFadeMillis))
+        }
+        repeat(FlashCount) {
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            flash.animateTo(0.55f, tween(110))
+            flash.animateTo(0f, tween(230))
+        }
+    }
+    val color = Rivals.colors.roach
+    Canvas(modifier.testTag("roach-flash")) {
+        if (flash.value > 0f) drawRect(color.copy(alpha = flash.value))
+        drawGlow(color, 0f, size.width, border.value * 1.6f, reach = 64.dp.toPx(), line = 5.dp.toPx())
     }
 }
 
@@ -248,3 +272,11 @@ private const val LapMillis = 18_000
 private const val LegBeats = 120
 private const val DashMillis = 1_300
 private const val ScatterMillis = 900
+private const val FlashCount = 2
+private const val BorderFadeMillis = 700
+
+/** The flash, before the board dims for the pop-up. */
+internal const val RoachFlashMillis = 700L
+
+/** How long the pop-up stays before it closes by itself. */
+internal const val RoachPopupMillis = 2_600L

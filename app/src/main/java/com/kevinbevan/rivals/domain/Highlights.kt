@@ -42,7 +42,7 @@ sealed interface Highlight {
  * whole session is left to the shutout, and consecutive break and runs by one player are told
  * as a pack rather than one by one.
  */
-fun highlightsOf(item: SessionWithFrames): List<Highlight> {
+fun highlightsOf(item: SessionWithFrames, roachTrigger: Int = RoachMode.TRIGGER): List<Highlight> {
     val session = item.session
     val frames = item.frames.sortedBy { it.number }
     val out = mutableListOf<Highlight>()
@@ -66,7 +66,7 @@ fun highlightsOf(item: SessionWithFrames): List<Highlight> {
             }
             if (worst.second - worst.first >= Highlight.MIN_COMEBACK) {
                 val roach = RoachMode.roachOf(session.playerIds) == winner &&
-                    RoachMode.isRoachComeback(winner, winner, frames.map { it.winnerId })
+                    RoachMode.isRoachComeback(winner, winner, frames.map { it.winnerId }, roachTrigger)
                 out += Highlight.Comeback(winner, worst, roach)
             }
         }

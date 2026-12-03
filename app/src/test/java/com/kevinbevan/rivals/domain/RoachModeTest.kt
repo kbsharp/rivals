@@ -46,6 +46,16 @@ class RoachModeTest {
     }
 
     @Test
+    fun theTriggerCanBeChanged() {
+        assertTrue(RoachMode.stateOf(k, j(3), trigger = 3).active)
+        assertFalse(RoachMode.stateOf(k, j(5), trigger = 6).active)
+        assertTrue(RoachMode.isRoachComeback(k, k, j(3) + k(4), trigger = 3))
+        assertEquals(RoachMode.TRIGGER, RoachMode.triggerOf(null))
+        assertEquals(RoachMode.MIN_TRIGGER, RoachMode.triggerOf(0))
+        assertEquals(RoachMode.MAX_TRIGGER, RoachMode.triggerOf(99))
+    }
+
+    @Test
     fun theRoachesTopOut() {
         assertEquals(RoachMode.MAX_ROACHES, RoachMode.stateOf(k, j(20) + k(19)).roaches)
     }

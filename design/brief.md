@@ -201,8 +201,11 @@ between-matches panel. The ≡ sheet holds only the game and End session.
 ## Roach mode (2026-12-03)
 
 Kevin plays best from well behind, and Julian knows it. When Kevin trails by 5 racks in a session
-against Julian (or Lara's test account), roach mode wakes: a big roach dashes across the board, both
-phones buzz, and the foot line says ROACH MODE in `roach` on `roach-tint`. Until he takes the lead,
+against Julian (or Lara's test account), roach mode wakes: the whole board flashes `roach` twice
+inside a heavy `roach` border, both phones buzz, a big roach dashes across, and then the board dims
+to 12% under a "Roach mode activated" panel (`roach` headline, `roach` outline) that closes by
+itself after about 2.6 s, or on a tap. Kevin sets the trigger (2–15, default 5) from Home's menu;
+it's stored on his profile so both phones agree. Until he takes the lead,
 his half has a pulsing `roach` glow at its edge and roaches run round the screen's edge, one more
 for every rack he claws back (up to 8). Both phones show the same. Taking the lead scatters them,
 with "Roach comeback · Kevin leads 8 – 7". A session he wins from 5 down is a "Roach comeback" in

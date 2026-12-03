@@ -223,7 +223,10 @@ class FlowScreenshots(private val theme: String) {
     private val empty = board(a = 0, b = 0, receipt = null, canUndo = false)
 
     @Test fun sessionRoachMode() = shoot("session-roach-mode", landscape = true) {
-        Board(board(a = 3, b = 8, roach = RoachBoard("a", roaches = 4), notice = Notice(1, "Roach mode", roach = true)))
+        Board(board(a = 3, b = 8, roach = RoachBoard("a", roaches = 4)))
+    }
+    @Test fun sessionRoachPopup() = shoot("session-roach-popup", landscape = true) {
+        SessionContent(board(a = 2, b = 7, roach = RoachBoard("a", roaches = 1)), SessionActions(), showRoachPopup = true)
     }
     @Test fun sessionRoachModeRival() = shoot("session-roach-mode-rival", landscape = true) {
         // Julian's phone: the roaches are coming for him.

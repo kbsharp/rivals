@@ -6,6 +6,8 @@ data class Player(
     val displayName: String,
     val email: String,
     val photoUrl: String?,
+    /** Roach mode's trigger, set by the roach himself; see [com.kevinbevan.rivals.domain.RoachMode]. */
+    val roachTrigger: Int? = null,
 ) {
     /** First name for tight spaces like the score buttons. */
     val shortName: String

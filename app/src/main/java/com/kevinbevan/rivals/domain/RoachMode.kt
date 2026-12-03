@@ -16,8 +16,13 @@ object RoachMode {
         "Q8xZgFrH6eXvUhbnhXicEcEIKAo2", // Lara, for testing
     )
 
-    /** Racks behind that wake the roach. */
+    /** Racks behind that wake the roach, unless he's set his own on his profile. */
     const val TRIGGER = 5
+    const val MIN_TRIGGER = 2
+    const val MAX_TRIGGER = 15
+
+    /** The trigger from the roach's profile, kept in range; [TRIGGER] if he hasn't set one. */
+    fun triggerOf(value: Int?): Int = value?.coerceIn(MIN_TRIGGER, MAX_TRIGGER) ?: TRIGGER
 
     /** The most roaches on the board at once. */
     const val MAX_ROACHES = 8
@@ -36,7 +41,7 @@ object RoachMode {
      */
     data class State(val active: Boolean, val roaches: Int, val worstDeficit: Int)
 
-    fun stateOf(roachId: String, winners: List<String>): State {
+    fun stateOf(roachId: String, winners: List<String>, trigger: Int = TRIGGER): State {
         var diff = 0
         var active = false
         var worstWhileActive = 0
@@ -44,7 +49,7 @@ object RoachMode {
         for (w in winners) {
             diff += if (w == roachId) 1 else -1
             worst = minOf(worst, diff)
-            if (!active && diff <= -TRIGGER) {
+            if (!active && diff <= -trigger) {
                 active = true
                 worstWhileActive = diff
             }
@@ -57,7 +62,7 @@ object RoachMode {
         return State(active, roaches, -worst)
     }
 
-    /** The roach won from [TRIGGER] or more down: [winners] in order, [winnerId] who took it. */
-    fun isRoachComeback(roachId: String, winnerId: String?, winners: List<String>): Boolean =
-        winnerId == roachId && stateOf(roachId, winners).worstDeficit >= TRIGGER
+    /** The roach won from [trigger] or more down: [winners] in order, [winnerId] who took it. */
+    fun isRoachComeback(roachId: String, winnerId: String?, winners: List<String>, trigger: Int = TRIGGER): Boolean =
+        winnerId == roachId && stateOf(roachId, winners, trigger).worstDeficit >= trigger
 }

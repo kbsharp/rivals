@@ -47,6 +47,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -205,7 +206,12 @@ private const val WarningMillis = 6_000L
  * snackbar over the board.
  */
 @Composable
-internal fun SessionContent(uiState: SessionUiState, actions: SessionActions) {
+internal fun SessionContent(
+    uiState: SessionUiState,
+    actions: SessionActions,
+    /** Renders only: the roach pop-up as it shows mid-alarm. */
+    showRoachPopup: Boolean = false,
+) {
     var confirmEnd by rememberSaveable { mutableStateOf(false) }
     var sheetOpen by rememberSaveable { mutableStateOf(false) }
     var tagsOpen by rememberSaveable { mutableStateOf(false) }
@@ -225,6 +231,23 @@ internal fun SessionContent(uiState: SessionUiState, actions: SessionActions) {
     val setGame = { gameType: GameType? ->
         defaults.last = gameType
         actions.onSetGame(gameType)
+    }
+
+    // Roach mode waking: a flash and border round the whole board, then the board dims under a
+    // pop-up that closes by itself. Once per alarm, on both phones; never when reopening the board.
+    val alarm = uiState.roachAlarm
+    var alarmSeen by rememberSaveable { mutableLongStateOf(alarm ?: 0L) }
+    var alarmPlaying by remember { mutableStateOf<Long?>(null) }
+    var roachPopup by remember { mutableStateOf(showRoachPopup) }
+    LaunchedEffect(alarm) {
+        if (alarm == null || alarm <= alarmSeen) return@LaunchedEffect
+        alarmSeen = alarm
+        alarmPlaying = alarm
+        delay(RoachFlashMillis)
+        roachPopup = true
+        delay(RoachPopupMillis)
+        roachPopup = false
+        alarmPlaying = null
     }
 
     Box(Modifier.fillMaxSize().background(Rivals.colors.base)) {
@@ -247,7 +270,9 @@ internal fun SessionContent(uiState: SessionUiState, actions: SessionActions) {
         } else {
             // The board dims behind the sheet so it's the only thing to read.
             val dim by animateFloatAsState(if (sheetOpen) 0.3f else 1f, Motion.tween(Motion.NORMAL), label = "boardDim")
-            Row(Modifier.fillMaxSize().alpha(dim)) {
+            // Dimmed hard under the roach pop-up: only the roaches stay bright.
+            val roachDim by animateFloatAsState(if (roachPopup) 0.12f else 1f, Motion.tween(Motion.SLOW), label = "roachDim")
+            Row(Modifier.fillMaxSize().alpha(dim * roachDim)) {
                 ScoreHalf(
                     side = me,
                     color = Rivals.colors.you,
@@ -267,21 +292,38 @@ internal fun SessionContent(uiState: SessionUiState, actions: SessionActions) {
             RoachOverlay(
                 roach = uiState.roach,
                 roachOnLeft = uiState.roach?.roachId != rival.uid,
+                dashKey = alarmPlaying,
                 modifier = Modifier.fillMaxSize().alpha(dim),
             )
+            alarmPlaying?.let { key ->
+                androidx.compose.runtime.key(key) {
+                    RoachFlash(holdMillis = RoachFlashMillis + RoachPopupMillis - 600, modifier = Modifier.fillMaxSize())
+                }
+            }
             TopBar(
                 uiState = uiState,
+                modifier = Modifier.align(Alignment.TopCenter).alpha(roachDim),
                 onBack = actions.onBack,
                 onUndo = actions.onUndo,
                 onMenu = { sheetOpen = true },
-                modifier = Modifier.align(Alignment.TopCenter),
             )
             FootLine(
                 uiState = uiState,
                 tagsOpen = tagsOpen,
                 onReceipt = { tagsOpen = !tagsOpen && uiState.scoring },
-                modifier = Modifier.align(Alignment.BottomCenter),
+                modifier = Modifier.align(Alignment.BottomCenter).alpha(roachDim),
             )
+            val roach = uiState.roach
+            if (roachPopup && roach != null) {
+                // A tap anywhere closes it early, and never records a rack on the dimmed board.
+                Backdrop("roach-backdrop") { roachPopup = false }
+                RoachPopup(
+                    roach = roach,
+                    roachSide = if (roach.roachId == me.uid) me else rival,
+                    other = if (roach.roachId == me.uid) rival else me,
+                    modifier = Modifier.align(Alignment.Center),
+                )
+            }
             if (tagsOpen && receipt != null) {
                 Backdrop("tags-backdrop") { tagsOpen = false }
                 TagRow(
@@ -330,6 +372,28 @@ internal fun SessionContent(uiState: SessionUiState, actions: SessionActions) {
             confirmLabel = "End session",
             onConfirm = { confirmEnd = false; actions.onEndSession() },
             onDismiss = { confirmEnd = false },
+        )
+    }
+}
+
+/** "Roach mode activated", over the dimmed board for a couple of seconds. */
+@Composable
+private fun RoachPopup(roach: RoachBoard, roachSide: PlayerSide, other: PlayerSide, modifier: Modifier = Modifier) {
+    val behind = other.frames - roachSide.frames
+    Column(
+        modifier = modifier
+            .background(Rivals.colors.surface, Shapes.panel)
+            .border(2.dp, Rivals.colors.roach, Shapes.panel)
+            .padding(horizontal = Space.s32, vertical = Space.s24)
+            .testTag("roach-popup"),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(Space.s8),
+    ) {
+        Text("Roach mode activated", style = Rivals.type.headline, color = Rivals.colors.roach)
+        Text(
+            "${roachSide.name} is $behind ${if (behind == 1) "rack" else "racks"} down. ${other.name}, it's coming.",
+            style = Rivals.type.body,
+            color = Rivals.colors.fg2,
         )
     }
 }

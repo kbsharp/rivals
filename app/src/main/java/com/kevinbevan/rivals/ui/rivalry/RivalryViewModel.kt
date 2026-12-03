@@ -1,5 +1,7 @@
 package com.kevinbevan.rivals.ui.rivalry
 
+import com.kevinbevan.rivals.domain.RoachMode
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
@@ -135,7 +137,10 @@ class RivalryViewModel(
                     )
                 },
                 // The calculator drops any frame from a session outside this rivalry.
-                stats = StatsCalculator.compute(me, rivalId, sessions, frames),
+                stats = StatsCalculator.compute(
+                    me, rivalId, sessions, frames,
+                    roachTrigger = RoachMode.triggerOf(players.firstOrNull { it.uid == RoachMode.ROACH }?.roachTrigger),
+                ),
                 recentVenues = SessionRepository.recentVenues(sessions),
                 pendingSync = allSessions.hasPendingWrites,
                 starting = local.starting,

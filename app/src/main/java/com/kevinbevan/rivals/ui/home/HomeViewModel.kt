@@ -1,5 +1,7 @@
 package com.kevinbevan.rivals.ui.home
 
+import com.kevinbevan.rivals.domain.RoachMode
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
@@ -87,6 +89,8 @@ data class HomeUiState(
     val message: String? = null,
     /** One-off navigation to a session; cleared by [HomeViewModel.onSessionOpened]. */
     val openSession: SessionRoute? = null,
+    /** Roach mode's trigger, only for the roach himself, who can change it. */
+    val roachTrigger: Int? = null,
 ) {
     val activeGuestGame: GuestGame? get() = guestGames.firstOrNull { it.active }
     val finishedGuestGames: List<GuestGame> get() = guestGames.filter { !it.active }
@@ -113,6 +117,7 @@ class HomeViewModel(
         val invites: List<InviteCard> = emptyList(),
         val pendingSync: Boolean = false,
         val error: String? = null,
+        val roachTrigger: Int? = null,
     )
 
     private val local = MutableStateFlow(Local())
@@ -156,6 +161,9 @@ class HomeViewModel(
                             InviteCard(it.id, nameOf(it.rivalOf(me)), incoming = it.invitedBy != me)
                         },
                         pendingSync = sessions.hasPendingWrites,
+                        roachTrigger = if (me == RoachMode.ROACH) {
+                            RoachMode.triggerOf(players.firstOrNull { it.uid == me }?.roachTrigger)
+                        } else null,
                     )
                 }
             }
@@ -173,6 +181,7 @@ class HomeViewModel(
             pendingSync = cloud?.pendingSync == true,
             message = local.message ?: cloud?.error,
             openSession = local.openSession,
+            roachTrigger = cloud?.roachTrigger,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
 
@@ -221,6 +230,12 @@ class HomeViewModel(
     fun onSessionOpened() = local.update { it.copy(openSession = null) }
 
     fun dismissMessage() = local.update { it.copy(message = null) }
+
+    /** The roach sets how many racks behind wakes roach mode, for both phones. */
+    fun setRoachTrigger(racks: Int) = act("Couldn't save the roach setting") {
+        val me = authRepository.currentUser?.uid ?: return@act
+        playerRepository.setRoachTrigger(me, racks.coerceIn(RoachMode.MIN_TRIGGER, RoachMode.MAX_TRIGGER))
+    }
 
     fun signOut() {
         viewModelScope.launch { authRepository.signOut() }

@@ -54,6 +54,7 @@ fun playerFrom(uid: String, d: Map<String, Any?>) = Player(
     displayName = d[Schema.DISPLAY_NAME] as? String ?: "",
     email = d[Schema.EMAIL] as? String ?: "",
     photoUrl = d[Schema.PHOTO_URL] as? String,
+    roachTrigger = int(d[Schema.ROACH_TRIGGER]),
 )
 
 fun frameFrom(id: String, d: Map<String, Any?>) = Frame(
