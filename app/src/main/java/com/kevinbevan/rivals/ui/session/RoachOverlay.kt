@@ -66,9 +66,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Roach mode on the board: the roach's whole half edged in hazard tape (the activation banner's
- * stripes, as a thin band at the screen's edge and the centre line), with roaches scuttling
- * along its inside edge, one more for every rack clawed back. Waking up ([dashKey] set), a big one dashes
+ * Roach mode on the board: the whole scoreboard edged in hazard tape (the activation banner's
+ * stripes, as a thin band round the screen's edge), with roaches scuttling along its inside
+ * edge, one more for every rack clawed back. Waking up ([dashKey] set), a big one dashes
  * across the board; taking the lead, they scatter. Drawn only, never touched, so every tap still
  * lands on the half beneath.
  *
@@ -136,19 +136,18 @@ private fun RoachField(
     val measure = remember { PathMeasure() }
 
     Canvas(modifier.testTag("roach-mode")) {
-        // The roach's whole half, taped off at its very edge. Still: only the roaches move.
-        val half = if (roachOnLeft) Rect(0f, 0f, size.width / 2, size.height)
-            else Rect(size.width / 2, 0f, size.width, size.height)
+        // The whole board, taped off at its very edge. Still: only the roaches move.
+        val board = Rect(Offset.Zero, size)
         val band = BorderBand.toPx()
-        drawHazardBorder(half, band, hazard, ink, glow)
+        drawHazardBorder(board, band, hazard, ink, glow)
 
         // The roaches crawl along the tape's inside edge.
-        val inside = half.deflate(band)
+        val inside = board.deflate(band)
         val track = Path().apply { addRoundRect(RoundRect(inside, CornerRadius(band))) }
         measure.setPath(track, false)
         val lap = measure.length
-        val length = 26.dp.toPx()
-        val centre = half.center
+        val length = RoachLength.toPx()
+        val centre = board.center
         val flee = max(size.width, size.height) * 0.7f
         repeat(roaches) { i ->
             // Each one a little faster or slower than the next, so they bunch and spread.
@@ -170,9 +169,9 @@ private fun RoachField(
 
         // Waking up: a big one dashes along the hazard tape, from the roach's side.
         if (dash != null) {
-            val big = 64.dp.toPx()
+            val big = 80.dp.toPx()
             val x = -big + (size.width + 2 * big) * dash
-            val y = size.height / 2 - BannerHeight.toPx() / 2 - 22.dp.toPx() + sin(dash * 6 * PI).toFloat() * 4.dp.toPx()
+            val y = size.height / 2 - BannerHeight.toPx() / 2 - 26.dp.toPx() + sin(dash * 6 * PI).toFloat() * 4.dp.toPx()
             val pos = if (roachOnLeft) Offset(x, y) else Offset(size.width - x, y)
             val wiggle = sin(dash * 30 * PI).toFloat()
             drawRoach(pos, if (roachOnLeft) 0f else 180f, big, wiggle, shell, dark)
@@ -369,6 +368,7 @@ private val BannerHeight = 84.dp
 private val BannerStripe = 20.dp
 private val BorderBand = 8.dp
 private val BorderStripe = 10.dp
+private val RoachLength = 38.dp
 private const val BannerTilt = 4f
 private const val LapMillis = 16_000
 /** Leg beats per lap: about seven a second. */

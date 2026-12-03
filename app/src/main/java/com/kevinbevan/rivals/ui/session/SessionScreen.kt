@@ -827,12 +827,7 @@ private fun SessionClock(startedAt: Instant?) {
         formatElapsed(Duration.between(startedAt, now).seconds),
         style = Rivals.type.number.copy(fontSize = 16.sp),
         color = Rivals.colors.fg,
-        // On the board's colour, which only shows when something runs behind the clock: roach
-        // mode's tape down the centre line.
-        modifier = Modifier
-            .background(Rivals.colors.base, Shapes.pill)
-            .padding(horizontal = Space.s8, vertical = Space.s4)
-            .testTag("session-clock"),
+        modifier = Modifier.testTag("session-clock"),
     )
 }
 

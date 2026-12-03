@@ -213,11 +213,10 @@ right), used at two scales:
   slaps across the middle with "ROACH MODE ACTIVATED · KEVIN IS 5 RACKS DOWN" on a black plate,
   the board dimmed to 15% beneath it, while a big roach dashes along the top of the tape. It
   wipes away by itself, or on a tap (which never scores).
-- **While on:** Kevin's whole half taped off at its very edge: an 8dp band of the same tape
-  (10dp stripes, a black inner edge, still), down the centre line too. The clock sits on a
-  `base` pill so the tape never runs through its digits. Roaches (`roach` brown, the only use of
-  that colour) crawl along the tape's inside edge, one more for every rack he claws back (up to
-  8). Never a second border round the board.
+- **While on:** the whole scoreboard taped off at the screen's edge: an 8dp band of the same
+  tape (10dp stripes, a black inner edge, still), never down the centre line. Roaches (38dp,
+  `roach` brown, the only use of that colour) crawl along the tape's inside edge, one more for
+  every rack he claws back (up to 8). One border only.
 - **Taking the lead:** the roaches scatter and the foot line says "Roach comeback · Kevin leads
   8 – 7" as a label of the tape: `hazard-ink` on `hazard`.
 
